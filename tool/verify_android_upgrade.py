@@ -1,21 +1,79 @@
 #!/usr/bin/env python3
-"""Verify package identity, increasing versionCode and signing cert of two APKs.
-Usage: python tool/verify_android_upgrade.py previous.apk new.apk
-Requires Android SDK apkanalyzer and apksigner on PATH. Does not alter/install APKs.
-"""
-import re, subprocess, sys
+"""Verify Android package identity, increasing version code and signing certificate."""
+import argparse
 from pathlib import Path
-if len(sys.argv)!=3: raise SystemExit(__doc__)
-old,new=map(Path,sys.argv[1:])
-for p in (old,new):
-    if not p.is_file():raise SystemExit(f'Missing APK: {p}')
-def apk(command,p):return subprocess.check_output(['apkanalyzer','manifest',command,str(p)],text=True).strip()
-def certificate(p):
-    text=subprocess.check_output(['apksigner','verify','--print-certs',str(p)],text=True)
-    values=re.findall(r'Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)',text)
-    if not values:raise SystemExit('Could not read APK signing certificate')
-    return set(v.lower() for v in values)
-assert apk('application-id',old)==apk('application-id',new),'Application ID changed'
-assert int(apk('version-code',new))>int(apk('version-code',old)),'versionCode must increase'
-assert certificate(old)==certificate(new),'Signing certificate differs; ordinary in-place update is not supported'
-print('PASS package ID, increasing versionCode and same signing certificate. Device/data upgrade still needs an installation test.')
+import re
+import subprocess
+
+HEX = r'(?:[0-9a-f]{64}|(?:[0-9a-f]{2}:){31}[0-9a-f]{2})'
+CERTIFICATE = re.compile(
+    rf'^\s*Signer(?:\s+#\d+|\s+\(minSdkVersion=[^\r\n]*\))?'
+    rf'\s+certificate\s+SHA-256\s+digest\s*:\s*(?P<digest>{HEX})\s*$',
+    re.IGNORECASE,
+)
+
+
+def certificate_fingerprints(output):
+    # Match verified APK signers only, excluding source stamps and public keys.
+    return {
+        match['digest'].replace(':', '').lower()
+        for line in output.splitlines()
+        if (match := CERTIFICATE.fullmatch(line))
+    }
+
+
+def certificate(path):
+    result = subprocess.run(
+        ['apksigner', 'verify', '--print-certs', str(path)],
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        check=False,
+    )
+    if result.returncode:
+        raise SystemExit(f'APK signature verification failed for {path}: {result.stderr.strip()}')
+    values = certificate_fingerprints(result.stdout)
+    if not values:
+        raise SystemExit(f'Could not read a verified APK signer for {path}:\n{result.stdout}')
+    return values
+
+
+def manifest(field, path):
+    return subprocess.check_output(
+        ['apkanalyzer', 'manifest', field, str(path)], text=True,
+    ).strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--expect-cert', metavar='SHA256', help='check one or more APKs against a pinned certificate')
+    parser.add_argument('apks', metavar='APK', type=Path, nargs='+')
+    args = parser.parse_args()
+    for path in args.apks:
+        if not path.is_file():
+            parser.error(f'missing APK: {path}')
+    if args.expect_cert is not None:
+        if not re.fullmatch(HEX, args.expect_cert, re.IGNORECASE):
+            parser.error('expected a SHA-256 certificate fingerprint')
+        expected = args.expect_cert.replace(':', '').lower()
+        for path in args.apks:
+            if certificate(path) != {expected}:
+                raise SystemExit(f'APK signing certificate differs from the pinned release certificate: {path}')
+        print('PASS: all APKs are signed by the pinned release certificate.')
+        return
+
+    if len(args.apks) != 2:
+        parser.error('provide the previous APK and the new APK')
+    old, new = args.apks
+    if manifest('application-id', old) != manifest('application-id', new):
+        raise SystemExit('Application ID changed')
+    old_code = int(manifest('version-code', old))
+    new_code = int(manifest('version-code', new))
+    if new_code <= old_code:
+        raise SystemExit(f'versionCode must increase: {old_code} → {new_code}')
+    old_certs, new_certs = certificate(old), certificate(new)
+    if len(old_certs) != 1 or old_certs != new_certs:
+        raise SystemExit('Expected both APKs to use the same single signing certificate')
+    print(f'PASS: package ID, increasing versionCode ({old_code} → {new_code}) and matching signer.')
+
+
+if __name__ == '__main__':
+    main()
