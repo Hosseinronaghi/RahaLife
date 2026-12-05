@@ -3,7 +3,7 @@ name: Verify Android upgrade on emulator
 on:
   workflow_dispatch:
   push:
-    branches: ['review/v0.10.0-dev.5']
+    branches: [main, 'review/v0.10.0-dev.5']
 
 permissions:
   contents: read
@@ -64,6 +64,7 @@ jobs:
       - name: Verify source and build both versions with one test signing identity
         run: |
           python3 candidate/tool/check_source_integrity.py
+          python3 -m unittest discover -s candidate/tool -p 'test_verify_android_upgrade.py'
           for project in baseline candidate; do
             (
               cd "$project"

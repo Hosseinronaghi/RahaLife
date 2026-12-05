@@ -7,8 +7,9 @@ import subprocess
 
 HEX = r'(?:[0-9a-f]{64}|(?:[0-9a-f]{2}:){31}[0-9a-f]{2})'
 CERTIFICATE = re.compile(
-    rf'^\s*Signer(?:\s+#\d+|\s+\(minSdkVersion=[^\r\n]*\))?'
-    rf'\s+certificate\s+SHA-256\s+digest\s*:\s*(?P<digest>{HEX})\s*$',
+    # Newer SDK tools may label the scheme explicitly, e.g. V2 Signer:.
+    rf'^\s*(?:V[1-4](?:\.[0-9]+)?\s+)?Signer(?:\s+#\d+|\s+\(minSdkVersion=[^\r\n]*\))?'
+    rf':?\s+certificate\s+SHA-256\s+digest\s*:\s*(?P<digest>{HEX})\s*$',
     re.IGNORECASE,
 )
 
