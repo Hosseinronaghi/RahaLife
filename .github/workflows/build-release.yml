@@ -218,14 +218,8 @@ jobs:
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f -executable | sort -V | tail -1)"
           test -n "$apksigner"
-          expected="${RELEASE_CERT_SHA256//:/}"
-          for apk in release/android/*.apk; do
-            actual="$("$apksigner" verify --print-certs "$apk" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9A-Fa-f]+)$/\1/p')"
-            if [[ "${actual,,}" != "${expected,,}" ]]; then
-              echo "::error::APK signing certificate does not match the established release certificate."
-              exit 1
-            fi
-          done
+          export PATH="$(dirname "$apksigner"):$PATH"
+          python3 tool/verify_android_upgrade.py --expect-cert "$RELEASE_CERT_SHA256" release/android/*.apk
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
