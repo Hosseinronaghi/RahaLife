@@ -2,11 +2,6 @@ name: Build Raha Life
 
 on:
   workflow_dispatch:
-    inputs:
-      require_android_release_signing:
-        description: Require the established signing key and certificate for Android
-        type: boolean
-        default: false
   push:
     branches: [main, master, 'review/v0.10.0-dev.5']
     tags: ['v*']
@@ -24,7 +19,8 @@ env:
 
 jobs:
   android:
-    name: Android APK and AAB
+    name: Android APK and AAB (permanent signing)
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -32,6 +28,27 @@ jobs:
         uses: actions/checkout@v5
       - name: Check complete release source
         run: python tool/check_source_integrity.py
+
+      - name: Require the established Android signing configuration
+        shell: bash
+        env:
+          RAHA_ANDROID_KEYSTORE_BASE64: ${{ secrets.RAHA_ANDROID_KEYSTORE_BASE64 }}
+          RAHA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RAHA_ANDROID_KEYSTORE_PASSWORD }}
+          RAHA_ANDROID_KEY_ALIAS: ${{ secrets.RAHA_ANDROID_KEY_ALIAS }}
+          RAHA_ANDROID_KEY_PASSWORD: ${{ secrets.RAHA_ANDROID_KEY_PASSWORD }}
+          RELEASE_CERT_SHA256: ${{ vars.RAHA_ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          cert="${RELEASE_CERT_SHA256//:/}"
+          for required in RAHA_ANDROID_KEYSTORE_BASE64 RAHA_ANDROID_KEYSTORE_PASSWORD RAHA_ANDROID_KEY_ALIAS RAHA_ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!required}" ]]; then
+              echo "::error::Android release blocked: configure $required with the original release key."
+              exit 1
+            fi
+          done
+          if [[ ! "$cert" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+            echo "::error::Android release blocked: pin the existing APK certificate in RAHA_ANDROID_RELEASE_CERT_SHA256."
+            exit 1
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -98,34 +115,7 @@ jobs:
       - name: Configure Android home screen widget
         run: python3 tool/configure_android_widget.py
 
-      - name: Detect persistent Android release signing
-        id: raha_signing
-        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-        shell: bash
-        env:
-          RAHA_ANDROID_KEYSTORE_BASE64: ${{ secrets.RAHA_ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [[ -n "$RAHA_ANDROID_KEYSTORE_BASE64" ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Validate Android release-signing policy
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.require_android_release_signing || steps.raha_signing.outputs.configured == 'true'
-        shell: bash
-        env:
-          SIGNING_CONFIGURED: ${{ steps.raha_signing.outputs.configured }}
-          RELEASE_CERT_SHA256: ${{ vars.RAHA_ANDROID_RELEASE_CERT_SHA256 }}
-        run: |
-          cert="${RELEASE_CERT_SHA256//:/}"
-          if [[ "$SIGNING_CONFIGURED" != 'true' || ! "$cert" =~ ^[0-9A-Fa-f]{64}$ ]]; then
-            echo "::error::A signed Android build requires the established keystore and its pinned certificate fingerprint."
-            exit 1
-          fi
-
       - name: Configure persistent Android release signing
-        if: ${{ steps.raha_signing.outputs.configured == 'true' }}
         shell: bash
         env:
           RAHA_ANDROID_KEYSTORE_BASE64: ${{ secrets.RAHA_ANDROID_KEYSTORE_BASE64 }}
@@ -138,14 +128,9 @@ jobs:
           python3 tool/configure_android_release_signing.py
 
       - name: Record Android signing mode
-        shell: bash
         run: |
           mkdir -p release/android
-          if [[ -f android/app/raha-release.jks ]]; then
-            echo "Persistent release signing: configured" > release/android/SIGNING_STATUS.txt
-          else
-            echo "Persistent release signing: NOT configured. This CI artifact must not be relied on for in-place production upgrades." > release/android/SIGNING_STATUS.txt
-          fi
+          echo "Persistent release signing: configured; upload requires verification." > release/android/SIGNING_STATUS.txt
 
       - name: Enable Android core library desugaring
         run: python3 tool/configure_android_desugaring.py
@@ -215,8 +200,7 @@ jobs:
             [[ "$manifest" == *"versionCode='$expected_code'"* ]]
           done
 
-      - name: Compare distribution APKs with the established release certificate
-        if: steps.raha_signing.outputs.configured == 'true'
+      - name: Verify all APK and AAB signatures against the established certificate
         shell: bash
         env:
           RELEASE_CERT_SHA256: ${{ vars.RAHA_ANDROID_RELEASE_CERT_SHA256 }}
@@ -225,22 +209,12 @@ jobs:
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f -executable | sort -V | tail -1)"
           test -n "$apksigner"
           export PATH="$(dirname "$apksigner"):$PATH"
-          python3 tool/verify_android_upgrade.py --expect-cert "$RELEASE_CERT_SHA256" release/android/*.apk
-
-      - name: Label preview files and refresh their checksums
-        if: steps.raha_signing.outputs.configured != 'true'
-        shell: bash
-        run: |
-          cd release/android
-          for file in *-release.apk; do mv "$file" "${file%-release.apk}-preview.apk"; done
-          mv Raha-Life-release.aab Raha-Life-preview.aab
-          sha256sum *.apk *.aab SIGNING_STATUS.txt > SHA256SUMS.txt
-          sha256sum -c SHA256SUMS.txt
+          python3 tool/verify_android_upgrade.py --expect-cert "$RELEASE_CERT_SHA256" release/android/*.apk release/android/*.aab
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.raha_signing.outputs.configured == 'true' && 'Raha-Life-Android-Signed' || 'Raha-Life-Android-Preview' }}
+          name: Raha-Life-Android-Signed
           path: release/android/
           if-no-files-found: error
           retention-days: 30

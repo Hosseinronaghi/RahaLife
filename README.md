@@ -49,3 +49,5 @@ Supported record sync: the bundled Raha server or a compatible HTTPS API. WebDAV
 No APK/IPA or production signing was produced. MySQL/HTTP integration, real mobile notifications/widgets, cross-device end-to-end runs, and actual AI service credentials still need environment validation. `server/tests/http_smoke.py` and `.github/workflows/server-ci.yml` prepare the server integration gate.
 
 The current collaboration UI shares independent snapshots; it is not a live shared workspace. The bookmark extension exports HTML on explicit action. The full UI and specialized edit forms still have follow-up work, listed in the Persian report.
+
+Android releases must update the previous install without removing it: retain the application ID and original signing key, increase the version code, and test data preservation. See [Android release signing](docs/ANDROID_RELEASE_SIGNING.md).

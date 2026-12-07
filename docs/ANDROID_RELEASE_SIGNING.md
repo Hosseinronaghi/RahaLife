@@ -21,6 +21,8 @@ Set the GitHub Actions repository variable `RAHA_ANDROID_RELEASE_CERT_SHA256` to
 
 The keystore and key properties are generated only inside CI and are not included in the source ZIP.
 
-The pipeline validates the pinned certificate before delivering every permanently signed APK, even on branch builds. Version tags and manual runs with `require_android_release_signing` enabled fail when the original signing configuration is absent. Ordinary CI builds without that configuration use explicitly named Preview files and artifacts; their signatures are not a supported update lineage.
+All distributed APK and AAB artifacts require the original Android signing key and the pinned certificate. If the configuration is missing or the certificate does not match, GitHub Actions stops the Android release job without publishing a preview substitute. APKs from the private emulator test use a test key and are never delivered as updates.
 
-Each Android artifact includes `SIGNING_STATUS.txt`. Before distributing an update, compare the exact previous and new APKs with `python3 tool/verify_android_upgrade.py previous.apk new.apk` and verify in-place installation with preserved data. This check is separate from the emulator test that uses a test signing key.
+Before distributing an update, compare the **actual installed build** and the new APK with `python3 tool/verify_android_upgrade.py previous.apk new.apk`. Confirm that the package ID is unchanged, the version code increases, and the signing certificate matches. Verify in-place installation and data preservation. This is a permanent release requirement. The emulator test is complementary, not proof of compatibility with APKs signed with a different key.
+
+An AAB signed here uses the configured release key. If Google Play App Signing is used, its upload key and the signer of APKs served by Play can differ; validate that distribution channel separately.

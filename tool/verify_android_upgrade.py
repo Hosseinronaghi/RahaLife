@@ -37,6 +37,30 @@ def certificate(path):
     return values
 
 
+def bundle_certificate(path):
+    locale = ['-J-Duser.language=en', '-J-Duser.country=US']
+    verified = subprocess.check_output(
+        ['jarsigner', *locale, '-verify', str(path)],
+        text=True, stderr=subprocess.STDOUT,
+    )
+    if 'jar verified.' not in verified or 'unsigned entries' in verified.lower():
+        raise SystemExit(f'Bundle is not completely signed: {path}')
+    output = subprocess.check_output(
+        ['keytool', *locale, '-printcert', '-jarfile', str(path)],
+        text=True, stderr=subprocess.STDOUT,
+    )
+    # Only leaf certificates are signing identities, not their issuers.
+    fingerprints = set()
+    leaf = False
+    for line in output.splitlines():
+        if match := re.fullmatch(r'Certificate #(\d+):', line.strip()):
+            leaf = match[1] == '1'
+        elif leaf and (match := re.fullmatch(rf'SHA256:\s*({HEX})', line.strip(), re.I)):
+            fingerprints.add(match[1].replace(':', '').lower())
+            leaf = False
+    return fingerprints
+
+
 def manifest(field, path):
     return subprocess.check_output(
         ['apkanalyzer', 'manifest', field, str(path)], text=True,
@@ -45,7 +69,7 @@ def manifest(field, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--expect-cert', metavar='SHA256', help='check one or more APKs against a pinned certificate')
+    parser.add_argument('--expect-cert', metavar='SHA256', help='check APKs or AABs against a pinned certificate')
     parser.add_argument('apks', metavar='APK', type=Path, nargs='+')
     args = parser.parse_args()
     for path in args.apks:
@@ -56,9 +80,10 @@ def main():
             parser.error('expected a SHA-256 certificate fingerprint')
         expected = args.expect_cert.replace(':', '').lower()
         for path in args.apks:
-            if certificate(path) != {expected}:
-                raise SystemExit(f'APK signing certificate differs from the pinned release certificate: {path}')
-        print('PASS: all APKs are signed by the pinned release certificate.')
+            read_signer = bundle_certificate if path.suffix.lower() == '.aab' else certificate
+            if read_signer(path) != {expected}:
+                raise SystemExit(f'Signing certificate differs from the pinned release certificate: {path}')
+        print('PASS: all Android packages are signed by the pinned release certificate.')
         return
 
     if len(args.apks) != 2:
