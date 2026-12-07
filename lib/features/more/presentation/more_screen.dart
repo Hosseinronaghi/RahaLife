@@ -91,10 +91,13 @@ class MoreScreen extends ConsumerWidget {
                     rahaAppVersion,
                     Localizations.localeOf(context),
                   ),
-                  applicationIcon: Icon(
-                    Icons.eco_rounded,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 42,
+                  applicationIcon: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.asset(
+                      'assets/branding/icon-128.png',
+                      width: 48,
+                      height: 48,
+                    ),
                   ),
                 ),
               ),

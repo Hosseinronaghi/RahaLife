@@ -3,7 +3,7 @@ name: Build Raha Life Extended Platforms
 on:
   workflow_dispatch:
   push:
-    branches: ['review/v0.10.0-dev.5']
+    branches: [main, 'review/v0.10.0-dev.5']
 
 permissions:
   contents: read
@@ -58,6 +58,7 @@ jobs:
       - name: Package Linux
         run: |
           mkdir -p release/linux
+          cp assets/branding/icon-256.png build/linux/x64/release/bundle/raha-life.png
           tar -C build/linux/x64/release/bundle -czf release/linux/Raha-Life-Linux-x64-portable.tar.gz .
           printf '%s\n' \
             'Raha Life for Linux x86-64. System libraries are not bundled.' \
