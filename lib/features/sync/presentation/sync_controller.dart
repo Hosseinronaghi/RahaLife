@@ -409,7 +409,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
   void _scheduleAutoSync() {
     _autoSyncDebounce?.cancel();
     if (!state.autoSync ||
-        state.strategy != PersonalSyncStrategy.providerBased ||
+        !state.canAutoSync ||
         state.busyConnectionId != null) {
       return;
     }
@@ -586,8 +586,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
   }
 
   Future<bool> runAutoSyncIfEnabled() async {
-    if (!state.autoSync ||
-        state.strategy != PersonalSyncStrategy.providerBased) {
+    if (!state.autoSync || !state.canAutoSync) {
       return false;
     }
     if (state.wifiOnly) {

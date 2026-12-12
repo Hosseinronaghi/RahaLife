@@ -35,6 +35,16 @@ class SyncSettingsState {
   final bool? lastActionSucceeded;
   final String? lastActionMessage;
 
+  bool get canAutoSync =>
+      strategy == PersonalSyncStrategy.providerBased &&
+      connections.any(
+        (target) =>
+            target.enabled &&
+            target.purpose != SyncTargetPurpose.backup &&
+            (target.kind == SyncProviderKind.rahaServer ||
+                target.kind == SyncProviderKind.customHttp),
+      );
+
   SyncConnectionProfile? connectionById(String id) {
     for (final connection in connections) {
       if (connection.id == id) return connection;

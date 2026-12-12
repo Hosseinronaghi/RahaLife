@@ -1,17 +1,56 @@
+import 'package:raha_life/features/sync/domain/sync_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raha_life/core/sync/providers/backup_target.dart';
 import 'package:raha_life/core/sync/providers/transport_security.dart';
 
 void main() {
+  test(
+    'local, disabled and backup-only destinations cannot drive auto sync',
+    () {
+      const target = SyncConnectionProfile(
+        id: 'x',
+        name: 'x',
+        kind: SyncProviderKind.customHttp,
+        purpose: SyncTargetPurpose.both,
+      );
+      const local = SyncSettingsState(connections: [target]);
+      expect(local.canAutoSync, isFalse);
+      final online = local.copyWith(
+        strategy: PersonalSyncStrategy.providerBased,
+      );
+      expect(online.canAutoSync, isTrue);
+      expect(
+        online
+            .copyWith(connections: [target.copyWith(enabled: false)])
+            .canAutoSync,
+        isFalse,
+      );
+      expect(
+        online
+            .copyWith(
+              connections: [target.copyWith(purpose: SyncTargetPurpose.backup)],
+            )
+            .canAutoSync,
+        isFalse,
+      );
+    },
+  );
+
   test('only an upload delays backups for its own destination', () {
     final now = DateTime.utc(2026, 12, 1);
     final tested = SyncConnectionProfile(
-      id: 'a', name: 'Drive', kind: SyncProviderKind.googleDrive,
-      purpose: SyncTargetPurpose.backup, lastSuccessAt: now,
+      id: 'a',
+      name: 'Drive',
+      kind: SyncProviderKind.googleDrive,
+      purpose: SyncTargetPurpose.backup,
+      lastSuccessAt: now,
     );
     final failed = tested.copyWith(lastError: 'private diagnostic');
     expect(failed.toJson().toString(), isNot(contains('private diagnostic')));
-    expect(SyncConnectionProfile.fromJson(failed.toJson()).lastError, isNotNull);
+    expect(
+      SyncConnectionProfile.fromJson(failed.toJson()).lastError,
+      isNotNull,
+    );
     final legacy = tested.toJson()..remove('lastUploadAt');
     expect(SyncConnectionProfile.fromJson(legacy).backupDue(now), isTrue);
     final saved = SyncConnectionProfile.fromJson(

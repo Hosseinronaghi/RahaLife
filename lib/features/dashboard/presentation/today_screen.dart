@@ -247,7 +247,9 @@ class _TodayState extends ConsumerState<TodayScreen> {
         (state) => (
           conflicts: state.conflicts,
           quarantinedChanges: state.quarantinedChanges,
-          pendingChanges: state.pendingChanges,
+          pendingChanges: state.canAutoSync && state.autoSync
+              ? state.pendingChanges
+              : 0,
           lastBackupAt: state.lastBackupAt,
         ),
       ),
@@ -324,8 +326,9 @@ class _TodayState extends ConsumerState<TodayScreen> {
                     next.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(c).textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
                 if (daily.isNotEmpty) ...[
@@ -626,9 +629,9 @@ class _TodayState extends ConsumerState<TodayScreen> {
                                       Expanded(
                                         child: Text(
                                           appModuleLabel(l10n, module),
-                                          style: Theme.of(c)
-                                              .textTheme
-                                              .titleSmall,
+                                          style: Theme.of(
+                                            c,
+                                          ).textTheme.titleSmall,
                                         ),
                                       ),
                                     ],

@@ -300,7 +300,8 @@ class SyncCenterScreen extends ConsumerWidget {
       confirm: (preview) => _confirmRestore(context, preview),
     );
     if (!context.mounted ||
-        ref.read(syncSettingsProvider).lastActionMessage == 'restore_cancelled') {
+        ref.read(syncSettingsProvider).lastActionMessage ==
+            'restore_cancelled') {
       return;
     }
     await _showResult(
@@ -515,8 +516,10 @@ class SyncCenterScreen extends ConsumerWidget {
                       'When opening or returning to the app',
                     ),
                   ),
-                  value: syncReady && state.autoSync,
-                  onChanged: syncReady && !busy ? notifier.setAutoSync : null,
+                  value: state.canAutoSync && state.autoSync,
+                  onChanged: state.canAutoSync && !busy
+                      ? notifier.setAutoSync
+                      : null,
                 ),
                 FilledButton.tonalIcon(
                   onPressed: !syncReady || busy
@@ -755,6 +758,9 @@ class SyncCenterScreen extends ConsumerWidget {
     final locale = Localizations.localeOf(context);
     final busy = state.busyConnectionId != null;
 
+    final backupReady =
+        state.strategy == PersonalSyncStrategy.providerBased &&
+        state.connections.any(_canBackup);
     return Scaffold(
       appBar: AppBar(
         title: Text(_t(context, 'داده و همگام‌سازی', 'Data & sync')),
@@ -1110,7 +1116,8 @@ class SyncCenterScreen extends ConsumerWidget {
                         await _showResult(
                           context,
                           success: ok,
-                          successFa: 'آخرین پشتیبان بازیابی شد. برنامه را دوباره باز کنید.',
+                          successFa:
+                              'آخرین پشتیبان بازیابی شد. برنامه را دوباره باز کنید.',
                           successEn: 'Latest backup restored. Restart the app.',
                           failureDetails: ref
                               .read(syncSettingsProvider)
@@ -1148,8 +1155,10 @@ class SyncCenterScreen extends ConsumerWidget {
                         'When the app opens or resumes, only new changes are pushed/pulled through a compatible server/API.',
                       ),
                     ),
-                    value: state.autoSync,
-                    onChanged: notifier.setAutoSync,
+                    value: state.canAutoSync && state.autoSync,
+                    onChanged: state.canAutoSync && !busy
+                        ? notifier.setAutoSync
+                        : null,
                   ),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
@@ -1167,8 +1176,10 @@ class SyncCenterScreen extends ConsumerWidget {
                         'After at least 6 hours, an encrypted recovery backup is created on enabled backup targets.',
                       ),
                     ),
-                    value: state.autoBackup,
-                    onChanged: notifier.setAutoBackup,
+                    value: backupReady && state.autoBackup,
+                    onChanged: backupReady && !busy
+                        ? notifier.setAutoBackup
+                        : null,
                   ),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
@@ -1180,7 +1191,9 @@ class SyncCenterScreen extends ConsumerWidget {
                       ),
                     ),
                     value: state.wifiOnly,
-                    onChanged: state.autoBackup || state.autoSync
+                    onChanged:
+                        (backupReady && state.autoBackup) ||
+                            (state.canAutoSync && state.autoSync)
                         ? notifier.setWifiOnly
                         : null,
                   ),
@@ -1202,8 +1215,10 @@ class SyncCenterScreen extends ConsumerWidget {
                                   await _showResult(
                                     context,
                                     success: ok,
-                                    successFa: 'سینک افزایشی روی اتصال‌های فعال اجرا شد.',
-                                    successEn: 'Incremental sync ran on enabled connections.',
+                                    successFa:
+                                        'سینک افزایشی روی اتصال‌های فعال اجرا شد.',
+                                    successEn:
+                                        'Incremental sync ran on enabled connections.',
                                     failureDetails: ref
                                         .read(syncSettingsProvider)
                                         .lastActionMessage,
@@ -1285,7 +1300,8 @@ class SyncCenterScreen extends ConsumerWidget {
                                   context,
                                   success: ok,
                                   successFa: 'پنجره اشتراک فایل انتقال باز شد.',
-                                  successEn: 'The transfer-file share sheet was opened.',
+                                  successEn:
+                                      'The transfer-file share sheet was opened.',
                                   failureDetails: ref
                                       .read(syncSettingsProvider)
                                       .lastActionMessage,
