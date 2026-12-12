@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,29 @@ import 'package:raha_life/core/sync/backup/logical_drift_snapshot.dart';
 import 'package:raha_life/core/sync/backup/sync_crypto_service.dart';
 
 void main() {
+  test('cancel after decrypt keeps current preferences and records', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final service = LocalBackupService(
+      logicalSnapshot: LogicalDriftSnapshotService(database: db),
+    );
+    final backup = await service.createEncryptedBackup();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('theme.mode', 'light');
+    await expectLater(
+      service.restoreEncryptedBackup(
+        backup.bytes,
+        confirm: (preview) async {
+          expect(preview.settings, 1);
+          expect(preview.plan?.total, 0);
+          return false;
+        },
+      ),
+      throwsA(isA<RestoreCancelled>()),
+    );
+    expect(prefs.getString('theme.mode'), 'light');
+    expect(await db.select(db.syncChanges).get(), isEmpty);
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});

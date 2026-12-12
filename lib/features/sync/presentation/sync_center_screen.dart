@@ -1,4 +1,6 @@
 import 'sync_quarantine_sheet.dart';
+import '../../../core/sync/backup/local_backup_service.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -89,8 +91,11 @@ class SyncCenterScreen extends ConsumerWidget {
   }) async {
     if (!context.mounted) return;
     final message = !success && failureDetails == 'backup_destinations_failed'
-        ? _t(context, 'پشتیبان‌گیری در بعضی مقصدها انجام نشد. زمان آخرین بارگذاری را بررسی کنید.',
-            'Not all backups succeeded. Check each destination.')
+        ? _t(
+            context,
+            'پشتیبان‌گیری در بعضی مقصدها انجام نشد. زمان آخرین بارگذاری را بررسی کنید.',
+            'Not all backups succeeded. Check each destination.',
+          )
         : success
         ? _t(context, successFa, successEn)
         : _t(
@@ -188,20 +193,91 @@ class SyncCenterScreen extends ConsumerWidget {
     );
   }
 
-  Future<bool> _confirmRestore(BuildContext context, {String? source}) async {
+  Future<bool> _confirmRestore(
+    BuildContext context,
+    RestorePreview preview, {
+    String? source,
+  }) async {
+    if (!context.mounted) return false;
+    final locale = Localizations.localeOf(context);
+    final plan = preview.plan;
+    final date = preview.date;
+    String n(int value) => localizedNumber(value, locale);
+    Widget metric(String fa, String en, int value, {bool warning = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              Expanded(child: Text(_t(context, fa, en))),
+              const SizedBox(width: 12),
+              Text(
+                n(value),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: warning && value > 0
+                      ? Theme.of(context).colorScheme.error
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
-        title: Text(source == null
-            ? _t(context, 'بازیابی پشتیبان', 'Restore backup')
-            : _t(context, 'بازیابی از «$source»', 'Restore from “$source”')),
-        content: Text(
-          _t(
-            context,
-            'رکوردها با اطلاعات این دستگاه ادغام می‌شوند. تنظیمات موجود در پشتیبان جای تنظیمات فعلی را می‌گیرند. تغییرات هم‌زمان ممکن است نیاز به بررسی داشته باشند.',
-            'Records will be merged with this device. Saved preferences replace matching settings. Concurrent edits may need review.',
-          ),
+        title: Text(
+          source == null
+              ? _t(context, 'بازیابی پشتیبان', 'Restore backup')
+              : _t(context, 'بازیابی از «$source»', 'Restore from “$source”'),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (date != null)
+              Text(
+                '${primaryDateLabel(date, locale)} · ${localizedTime(date, locale)}',
+              ),
+            const Divider(),
+            if (plan != null) ...[
+              metric('رکوردهای پشتیبان', 'Backup records', plan.total),
+              metric(
+                'پیوست‌های ثبت‌شده',
+                'Attachment entries',
+                plan.attachments,
+              ),
+              metric('تغییرات قابل اعمال', 'Expected writes', plan.writes),
+              metric(
+                'حذف از این دستگاه',
+                'Local deletions',
+                plan.deletions,
+                warning: true,
+              ),
+              metric(
+                'تعارض‌های احتمالی',
+                'Potential conflicts',
+                plan.conflicts,
+                warning: true,
+              ),
+            ] else
+              Text(
+                _t(
+                  context,
+                  'پشتیبان قدیمی است و تعداد تغییرات مشخص نیست.',
+                  'Legacy backup. Change counts unavailable.',
+                ),
+              ),
+            metric('تنظیمات پشتیبان', 'Saved preferences', preview.settings),
+            const Divider(),
+            Text(
+              _t(
+                context,
+                'تا اینجا چیزی تغییر نکرده است. هنگام ادغام، تغییرات دوباره بررسی و تنظیمات متناظر جایگزین می‌شوند.',
+                'No changes yet. The merge rechecks records and replaces matching preferences.',
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -219,11 +295,13 @@ class SyncCenterScreen extends ConsumerWidget {
   }
 
   Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
-    final confirmed = await _confirmRestore(context);
-    if (confirmed != true || !context.mounted) return;
     final notifier = ref.read(syncSettingsProvider.notifier);
-    final ok = await notifier.importEncryptedBackup();
-    if (!context.mounted) return;
+    final ok = await notifier.importEncryptedBackup(
+      confirm: (preview) => _confirmRestore(context, preview),
+    );
+    if (!context.mounted ||
+        ref.read(syncSettingsProvider).lastActionMessage == 'restore_cancelled')
+      return;
     await _showResult(
       context,
       success: ok,
@@ -367,7 +445,8 @@ class SyncCenterScreen extends ConsumerWidget {
     final busy = state.busyConnectionId != null;
     final syncReady = state.connections.any(_canRecordSync);
     final destinations = state.connections.where(_canBackup).toList();
-    final backupReady = destinations.isNotEmpty &&
+    final backupReady =
+        destinations.isNotEmpty &&
         state.strategy == PersonalSyncStrategy.providerBased;
     String stamp(DateTime? date) => date == null
         ? _t(context, 'هنوز انجام نشده', 'Not yet completed')
@@ -517,33 +596,59 @@ class SyncCenterScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(_t(context, 'آخرین ذخیره در فایل یا فضای ابری: ',
-                    'Last file export or upload: ') + stamp(state.lastBackupAt)),
+                Text(
+                  _t(
+                        context,
+                        'آخرین ذخیره در فایل یا فضای ابری: ',
+                        'Last file export or upload: ',
+                      ) +
+                      stamp(state.lastBackupAt),
+                ),
                 for (final target in destinations)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(target.lastUploadAt == null
-                        ? Icons.cloud_outlined : Icons.cloud_done_outlined),
+                    leading: Icon(
+                      target.lastUploadAt == null
+                          ? Icons.cloud_outlined
+                          : Icons.cloud_done_outlined,
+                    ),
                     title: Text(target.name),
-                    subtitle: Text(target.lastUploadAt == null
-                        ? _t(context, 'هنوز بارگذاری موفقی ثبت نشده',
-                            'No successful upload recorded')
-                        : stamp(target.lastUploadAt)),
+                    subtitle: Text(
+                      target.lastUploadAt == null
+                          ? _t(
+                              context,
+                              'هنوز بارگذاری موفقی ثبت نشده',
+                              'No successful upload recorded',
+                            )
+                          : stamp(target.lastUploadAt),
+                    ),
                     trailing: IconButton(
                       tooltip: _t(context, 'پشتیبان‌گیری اکنون', 'Back up now'),
                       icon: const Icon(Icons.cloud_upload_outlined),
-                      onPressed: busy ? null : () async {
-                        final ok = await notifier.backupToConnection(target.id);
-                        if (!context.mounted) return;
-                        await _showResult(context, success: ok,
-                            successFa: 'پشتیبان بارگذاری شد.',
-                            successEn: 'Backup uploaded.');
-                      },
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final ok = await notifier.backupToConnection(
+                                target.id,
+                              );
+                              if (!context.mounted) return;
+                              await _showResult(
+                                context,
+                                success: ok,
+                                successFa: 'پشتیبان بارگذاری شد.',
+                                successEn: 'Backup uploaded.',
+                              );
+                            },
                     ),
                   ),
                 if (!backupReady)
-                  Text(_t(context, 'برای پشتیبان‌گیری خودکار، یک مقصد پشتیبان فعال کنید.',
-                      'Enable a backup destination for automatic backups.')),
+                  Text(
+                    _t(
+                      context,
+                      'برای پشتیبان‌گیری خودکار، یک مقصد پشتیبان فعال کنید.',
+                      'Enable a backup destination for automatic backups.',
+                    ),
+                  ),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -783,18 +888,28 @@ class SyncCenterScreen extends ConsumerWidget {
                         ])
                           SizedBox(
                             width: width,
-                            child: CloudConnectButton(key: ValueKey(kind), kind: kind),
+                            child: CloudConnectButton(
+                              key: ValueKey(kind),
+                              kind: kind,
+                            ),
                           ),
                         if (ICloudBackupTarget.supported)
                           SizedBox(
                             width: width,
                             child: OutlinedButton.icon(
-                              onPressed: busy ||
-                                      state.connections.any((item) => item.kind == SyncProviderKind.iCloud)
+                              onPressed:
+                                  busy ||
+                                      state.connections.any(
+                                        (item) =>
+                                            item.kind ==
+                                            SyncProviderKind.iCloud,
+                                      )
                                   ? null
                                   : () => _connectICloud(context, ref),
                               icon: const Icon(Icons.apple_rounded),
-                              label: Text(_t(context, 'اتصال iCloud', 'Connect iCloud')),
+                              label: Text(
+                                _t(context, 'اتصال iCloud', 'Connect iCloud'),
+                              ),
                             ),
                           ),
                       ],
@@ -978,19 +1093,22 @@ class SyncCenterScreen extends ConsumerWidget {
                         );
                       },
                       onRestore: () async {
-                        final confirmed = await _confirmRestore(
-                          context, source: connection.name,
-                        );
-                        if (!confirmed || !context.mounted) return;
                         final ok = await notifier.restoreLatestFromConnection(
                           connection.id,
+                          confirm: (preview) => _confirmRestore(
+                            context,
+                            preview,
+                            source: connection.name,
+                          ),
                         );
-                        if (!context.mounted) return;
+                        if (!context.mounted ||
+                            ref.read(syncSettingsProvider).lastActionMessage ==
+                                'restore_cancelled')
+                          return;
                         await _showResult(
                           context,
                           success: ok,
-                          successFa:
-                              'آخرین پشتیبان بازیابی شد. برنامه را دوباره باز کنید.',
+                          successFa: 'آخرین پشتیبان بازیابی شد. برنامه را دوباره باز کنید.',
                           successEn: 'Latest backup restored. Restart the app.',
                           failureDetails: ref
                               .read(syncSettingsProvider)
@@ -1082,10 +1200,8 @@ class SyncCenterScreen extends ConsumerWidget {
                                   await _showResult(
                                     context,
                                     success: ok,
-                                    successFa:
-                                        'سینک افزایشی روی اتصال‌های فعال اجرا شد.',
-                                    successEn:
-                                        'Incremental sync ran on enabled connections.',
+                                    successFa: 'سینک افزایشی روی اتصال‌های فعال اجرا شد.',
+                                    successEn: 'Incremental sync ran on enabled connections.',
                                     failureDetails: ref
                                         .read(syncSettingsProvider)
                                         .lastActionMessage,
@@ -1167,8 +1283,7 @@ class SyncCenterScreen extends ConsumerWidget {
                                   context,
                                   success: ok,
                                   successFa: 'پنجره اشتراک فایل انتقال باز شد.',
-                                  successEn:
-                                      'The transfer-file share sheet was opened.',
+                                  successEn: 'The transfer-file share sheet was opened.',
                                   failureDetails: ref
                                       .read(syncSettingsProvider)
                                       .lastActionMessage,

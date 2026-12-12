@@ -1,6 +1,7 @@
 // Public parameter names remain stable for callers and stored-model compatibility.
 // ignore_for_file: prefer_initializing_formals
 import '../../../core/sync/sync_scope.dart';
+
 import 'dart:async';
 
 import '../../../core/persistence/write_status.dart';
@@ -214,9 +215,12 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       connections: <SyncConnectionProfile>[
         for (final item in state.connections)
           if (item.id == profile.id)
-            profile.copyWith(resetUpload: credentials != null ||
-                old?.kind != profile.kind ||
-                !mapEquals(old?.config, profile.config))
+            profile.copyWith(
+              resetUpload:
+                  credentials != null ||
+                  old?.kind != profile.kind ||
+                  !mapEquals(old?.config, profile.config),
+            )
           else
             item,
       ],
@@ -303,12 +307,16 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
   Future<bool> backupToConnection(String id) =>
       _exclusive(() => _backupToConnection(id));
 
-  Future<bool> _backupToConnection(String id) async {
+  Future<bool> _backupToConnection(
+    String id, {
+    Future<RahaBackupPackage> Function()? snapshot,
+  }) async {
     final profile = state.connectionById(id);
     if (profile == null || !supportsAutomaticBackup(profile.kind)) return false;
     state = state.copyWith(busyConnectionId: id, clearActionMessage: true);
     try {
-      final package = await _backupService.createEncryptedBackup();
+      final package =
+          await (snapshot ?? _backupService.createEncryptedBackup)();
       final credentials = await _credentialsStore.read(id);
       final target = createBackupTarget(
         profile: profile,
@@ -597,8 +605,9 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         state.strategy != PersonalSyncStrategy.providerBased) {
       return false;
     }
-    if (!state.connections.any((p) =>
-        _backupEnabled(p) && p.backupDue(DateTime.now().toUtc()))) {
+    if (!state.connections.any(
+      (p) => _backupEnabled(p) && p.backupDue(DateTime.now().toUtc()),
+    )) {
       return false;
     }
     if (state.wifiOnly) {
@@ -617,21 +626,27 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       supportsAutomaticBackup(item.kind);
 
   Future<bool> backupAllEnabled({bool onlyDue = false}) {
-    final ids = state.connections.where(_backupEnabled).map((p) => p.id).toList();
+    final ids = state.connections
+        .where(_backupEnabled)
+        .map((p) => p.id)
+        .toList();
     return _exclusive(() async {
+      // One immutable point in time for all destinations in this batch.
+      late final snapshot = _backupService.createEncryptedBackup();
       var attempted = 0;
       var failed = 0;
       for (final id in ids) {
         if (_disposed) return false;
         final target = state.connectionById(id);
         if (target == null || !_backupEnabled(target)) continue;
-        if (onlyDue && (!state.autoBackup ||
-            state.strategy != PersonalSyncStrategy.providerBased ||
-            !target.backupDue(DateTime.now().toUtc()))) {
+        if (onlyDue &&
+            (!state.autoBackup ||
+                state.strategy != PersonalSyncStrategy.providerBased ||
+                !target.backupDue(DateTime.now().toUtc()))) {
           continue;
         }
         attempted++;
-        if (!await _backupToConnection(id)) failed++;
+        if (!await _backupToConnection(id, snapshot: () => snapshot)) failed++;
       }
       if (failed > 0 && !_disposed) {
         state = state.copyWith(
@@ -643,10 +658,15 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     });
   }
 
-  Future<bool> restoreLatestFromConnection(String id) =>
-      _exclusive(() => _restoreLatestFromConnection(id));
+  Future<bool> restoreLatestFromConnection(
+    String id, {
+    required ConfirmRestore confirm,
+  }) => _exclusive(() => _restoreLatestFromConnection(id, confirm));
 
-  Future<bool> _restoreLatestFromConnection(String id) async {
+  Future<bool> _restoreLatestFromConnection(
+    String id,
+    ConfirmRestore confirm,
+  ) async {
     final profile = state.connectionById(id);
     if (profile == null || !supportsAutomaticBackup(profile.kind)) return false;
     state = state.copyWith(busyConnectionId: id, clearActionMessage: true);
@@ -665,7 +685,10 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         );
         return false;
       }
-      await _backupService.restoreEncryptedBackup(object.bytes);
+      await _backupService.restoreEncryptedBackup(
+        object.bytes,
+        confirm: confirm,
+      );
       _onDataChanged?.call();
       await _refreshSyncMetrics(providerId: id);
       state = state.copyWith(
@@ -674,6 +697,12 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         lastActionMessage: 'backup_restored',
       );
       return true;
+    } on RestoreCancelled {
+      state = state.copyWith(
+        clearBusyConnection: true,
+        lastActionMessage: 'restore_cancelled',
+      );
+      return false;
     } catch (error) {
       state = state.copyWith(
         clearBusyConnection: true,
@@ -763,10 +792,10 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     }
   }
 
-  Future<bool> importEncryptedBackup() =>
-      _exclusive(() => _importEncryptedBackup());
+  Future<bool> importEncryptedBackup({required ConfirmRestore confirm}) =>
+      _exclusive(() => _importEncryptedBackup(confirm));
 
-  Future<bool> _importEncryptedBackup() async {
+  Future<bool> _importEncryptedBackup(ConfirmRestore confirm) async {
     state = state.copyWith(
       busyConnectionId: 'manual-file',
       clearActionMessage: true,
@@ -777,14 +806,17 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         allowedExtensions: const <String>['rahabackup'],
       );
       if (file == null) {
-        state = state.copyWith(clearBusyConnection: true);
+        state = state.copyWith(
+          clearBusyConnection: true,
+          lastActionMessage: 'restore_cancelled',
+        );
         return false;
       }
       if (await file.length() > LocalBackupService.maxBackupBytes) {
         throw const FormatException('Backup exceeds the supported size.');
       }
       final bytes = await file.readAsBytes();
-      await _backupService.restoreEncryptedBackup(bytes);
+      await _backupService.restoreEncryptedBackup(bytes, confirm: confirm);
       _onDataChanged?.call();
       await _refreshSyncMetrics();
       state = state.copyWith(
@@ -793,6 +825,12 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         lastActionMessage: 'backup_restored',
       );
       return true;
+    } on RestoreCancelled {
+      state = state.copyWith(
+        clearBusyConnection: true,
+        lastActionMessage: 'restore_cancelled',
+      );
+      return false;
     } catch (error) {
       state = state.copyWith(
         clearBusyConnection: true,

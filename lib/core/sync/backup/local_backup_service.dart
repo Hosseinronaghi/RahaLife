@@ -10,6 +10,13 @@ import '../../migration/primary_data_migration.dart';
 import 'logical_drift_snapshot.dart';
 import 'sync_crypto_service.dart';
 
+typedef RestorePreview = ({DateTime? date, int settings, MergePlan? plan});
+typedef ConfirmRestore = Future<bool> Function(RestorePreview preview);
+
+class RestoreCancelled implements Exception {
+  const RestoreCancelled();
+}
+
 class RahaBackupSummary {
   const RahaBackupSummary({
     required this.createdAtUtc,
@@ -215,7 +222,10 @@ class LocalBackupService {
     );
   }
 
-  Future<RahaBackupSummary> restoreEncryptedBackup(Uint8List bytes) async {
+  Future<RahaBackupSummary> restoreEncryptedBackup(
+    Uint8List bytes, {
+    ConfirmRestore? confirm,
+  }) async {
     if (bytes.length > maxBackupBytes) {
       throw const FormatException('Backup exceeds the supported size.');
     }
@@ -240,6 +250,18 @@ class LocalBackupService {
       decoded['preferences'],
       legacy: version == 1,
     );
+    if (confirm != null) {
+      final plan = version == 1
+          ? null
+          : await _logicalSnapshot.previewEntities(decoded['entities']);
+      final approved = await confirm((
+        date: DateTime.tryParse(decoded['createdAtUtc']?.toString() ?? '')
+            ?.toLocal(),
+        settings: settings.length,
+        plan: plan,
+      ));
+      if (!approved) throw const RestoreCancelled();
+    }
     await WriteStatus.flush();
     await resumePendingRestore();
     final entityCount = await _logicalSnapshot.db.transaction(() async {

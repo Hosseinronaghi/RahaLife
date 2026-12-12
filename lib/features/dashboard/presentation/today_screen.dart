@@ -1,6 +1,7 @@
 import '../../home/presentation/entry_details_sheet.dart';
 import '../../medication/domain/medication_dose.dart';
 import '../../home/presentation/home_controller.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -32,6 +33,7 @@ class TodayScreen extends ConsumerStatefulWidget {
 }
 
 class _TodayState extends ConsumerState<TodayScreen> {
+  bool pendingOnly = false, chronological = true;
   int offset = 0, capacity = 6;
   List<String> slots = [
     'affairs',
@@ -204,7 +206,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
     final date = DateTime(now.year, now.month, now.day + offset);
     final schedule = ref.watch(agendaProvider);
     final all = schedule.valueOrNull ?? <AgendaItem>[];
-    final items = all
+    final daily = all
         .where(
           (e) =>
               e.at.year == date.year &&
@@ -227,25 +229,31 @@ class _TodayState extends ConsumerState<TodayScreen> {
       'note': ['یادداشت‌ها', 'Notes'],
     };
     final order = sectionNames.keys.toList();
+    final items = daily.where((e) => !pendingOnly || !e.done).toList();
     items.sort((a, b) {
+      if (chronological) return a.at.compareTo(b.at);
       final x = order.indexOf(agendaSection(a.type)),
           y = order.indexOf(agendaSection(b.type));
       final group = (x < 0 ? 99 : x).compareTo(y < 0 ? 99 : y);
       return group == 0 ? a.at.compareTo(b.at) : group;
     });
-    final done = items.where((e) => e.completed).length;
+    final done = daily.where((e) => e.completed).length;
     // The agenda stream is chronological; grouping is only for the list.
-    final next = all.where((e) =>
-        DateUtils.isSameDay(e.at, date) && !e.done &&
-        !e.at.isBefore(now) && e.type != 'birthday').firstOrNull;
-    final sync = ref.watch(syncSettingsProvider.select((state) => (
-      conflicts: state.conflicts,
-      quarantinedChanges: state.quarantinedChanges,
-      pendingChanges: state.pendingChanges,
-    )));
+    final next = daily
+        .where((e) => !e.done && !e.at.isBefore(now) && e.type != 'birthday')
+        .firstOrNull;
+    final sync = ref.watch(
+      syncSettingsProvider.select(
+        (state) => (
+          conflicts: state.conflicts,
+          quarantinedChanges: state.quarantinedChanges,
+          pendingChanges: state.pendingChanges,
+          lastBackupAt: state.lastBackupAt,
+        ),
+      ),
+    );
     final settings = ref.watch(appSettingsProvider);
     final modules = slots
-        .take(capacity)
         .map(
           (n) => AppModule.values.firstWhere(
             (m) => m.name == n,
@@ -253,6 +261,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
           ),
         )
         .where((m) => !settings.hiddenModules.contains(m))
+        .take(capacity)
         .toList();
     return Scaffold(
       appBar: AppBar(
@@ -311,14 +320,18 @@ class _TodayState extends ConsumerState<TodayScreen> {
                     '${tr(c, 'برنامهٔ بعدی', 'Up next')} · ${localizedTime(next.at, locale)}',
                     style: Theme.of(c).textTheme.labelLarge,
                   ),
-                  Text(next.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700)),
+                  Text(
+                    next.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(c).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                 ],
-                if (items.isNotEmpty) ...[
+                if (daily.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   LinearProgressIndicator(
-                    value: done / items.length,
+                    value: done / daily.length,
                     minHeight: 6,
                     borderRadius: BorderRadius.circular(6),
                     semanticsLabel: tr(c, 'پیشرفت روز', 'Daily progress'),
@@ -330,38 +343,75 @@ class _TodayState extends ConsumerState<TodayScreen> {
                   runSpacing: 12,
                   children: [
                     _Metric(
-                      value: localizedNumber(items.length, locale),
+                      value: localizedNumber(daily.length, locale),
                       label: tr(c, 'برنامهٔ روز', 'Planned'),
                     ),
                     _Metric(
                       value: localizedNumber(done, locale),
                       label: tr(c, 'انجام‌شده', 'Completed'),
                     ),
-                    ActionChip(
-                      avatar: Icon(
-                        sync.conflicts > 0 || sync.quarantinedChanges > 0
-                            ? Icons.sync_problem
-                            : Icons.sync_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        sync.conflicts > 0 || sync.quarantinedChanges > 0
-                            ? tr(c, 'نیاز به بررسی', 'Review sync')
-                            : sync.pendingChanges > 0
-                            ? tr(c, 'در انتظار همگام‌سازی', 'Waiting to sync')
-                            : tr(c, 'مرکز همگام‌سازی', 'Sync center'),
-                      ),
-                      onPressed: () => c.push('/sync'),
-                    ),
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          Text(
-            tr(c, 'مسیر روز', 'Your day'),
-            style: Theme.of(c).textTheme.titleLarge,
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ActionChip(
+                avatar: Icon(
+                  sync.conflicts > 0 || sync.quarantinedChanges > 0
+                      ? Icons.sync_problem
+                      : Icons.sync_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  sync.conflicts > 0 || sync.quarantinedChanges > 0
+                      ? tr(c, 'نیاز به بررسی', 'Review sync')
+                      : sync.pendingChanges > 0
+                      ? tr(c, 'در انتظار همگام‌سازی', 'Waiting to sync')
+                      : tr(c, 'مرکز همگام‌سازی', 'Sync center'),
+                ),
+                onPressed: () => c.push('/sync'),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.backup_outlined, size: 18),
+                label: Text(switch (sync.lastBackupAt) {
+                  final DateTime stamp =>
+                    '${tr(c, 'پشتیبان', 'Backup')} · ${primaryDateLabel(stamp.toLocal(), locale)}',
+                  null => tr(c, 'ساخت اولین پشتیبان', 'Create first backup'),
+                }),
+                onPressed: () => c.push('/sync'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                tr(c, 'مسیر روز', 'Your day'),
+                style: Theme.of(c).textTheme.titleLarge,
+              ),
+              FilterChip(
+                label: Text(tr(c, 'باقی‌مانده', 'Pending')),
+                selected: pendingOnly,
+                onSelected: (value) => setState(() => pendingOnly = value),
+              ),
+              IconButton.filledTonal(
+                tooltip: chronological
+                    ? tr(c, 'گروه‌بندی بر اساس موضوع', 'Group by category')
+                    : tr(c, 'مرتب‌سازی زمانی', 'Sort by time'),
+                icon: Icon(
+                  chronological ? Icons.category_outlined : Icons.schedule,
+                ),
+                onPressed: () => setState(() => chronological = !chronological),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           SingleChildScrollView(
@@ -394,7 +444,21 @@ class _TodayState extends ConsumerState<TodayScreen> {
             OutlinedButton.icon(
               onPressed: () => ref.invalidate(agendaProvider),
               icon: const Icon(Icons.refresh),
-              label: Text(tr(c, 'برنامه خوانده نشد؛ تلاش دوباره', 'Retry loading agenda')),
+              label: Text(
+                tr(c, 'برنامه خوانده نشد؛ تلاش دوباره', 'Retry loading agenda'),
+              ),
+            )
+          else if (items.isEmpty && daily.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => setState(() => pendingOnly = false),
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: Text(
+                tr(
+                  c,
+                  'موردی باقی نمانده، نمایش همه',
+                  'Nothing pending, show all',
+                ),
+              ),
             )
           else if (items.isEmpty)
             Card(
@@ -434,8 +498,10 @@ class _TodayState extends ConsumerState<TodayScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (itemIndex == 0 ||
-                          agendaSection(items[itemIndex - 1].type) != agendaSection(item.type))
+                      if (!chronological &&
+                          (itemIndex == 0 ||
+                              agendaSection(items[itemIndex - 1].type) !=
+                                  agendaSection(item.type)))
                         Padding(
                           padding: const EdgeInsets.fromLTRB(8, 18, 8, 10),
                           child: Text(
@@ -453,27 +519,40 @@ class _TodayState extends ConsumerState<TodayScreen> {
                           leading: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: scheme.secondaryContainer,
+                              color: item.completed
+                                  ? scheme.tertiaryContainer
+                                  : scheme.secondaryContainer,
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: Icon(
-                              switch (item.doseOutcome) {
-                                DoseOutcome.notTaken => Icons.remove_circle_outline,
-                                DoseOutcome.postponed => Icons.snooze,
-                                _ => item.completed ? Icons.check : Icons.schedule,
-                              },
+                            child: Icon(switch (item.doseOutcome) {
+                              DoseOutcome.notTaken =>
+                                Icons.remove_circle_outline,
+                              DoseOutcome.postponed => Icons.snooze,
+                              _ =>
+                                item.completed ? Icons.check : Icons.schedule,
+                            }),
+                          ),
+                          title: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: item.completed
+                                  ? FontWeight.normal
+                                  : FontWeight.w600,
                             ),
                           ),
-                          title: Text(item.title),
-                          subtitle: Text([
-                            localizedTime(item.at, locale),
-                            if (item.doseOutcome == DoseOutcome.notTaken)
-                              tr(c, 'مصرف نشد', 'Not taken'),
-                            if (item.doseOutcome == DoseOutcome.postponed)
-                              tr(c, 'به تعویق افتاد', 'Postponed'),
-                            if (item.doseOutcome == DoseOutcome.taken)
-                              tr(c, 'مصرف شد', 'Taken'),
-                          ].join(' · ')),
+
+                          subtitle: Text(
+                            [
+                              localizedTime(item.at, locale),
+                              if (chronological) tr(c, section[0], section[1]),
+                              if (item.doseOutcome == DoseOutcome.notTaken)
+                                tr(c, 'مصرف نشد', 'Not taken'),
+                              if (item.doseOutcome == DoseOutcome.postponed)
+                                tr(c, 'به تعویق افتاد', 'Postponed'),
+                              if (item.doseOutcome == DoseOutcome.taken)
+                                tr(c, 'مصرف شد', 'Taken'),
+                            ].join(' · '),
+                          ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {
                             if (item.entityType == 'home_entry') {
@@ -547,9 +626,9 @@ class _TodayState extends ConsumerState<TodayScreen> {
                                       Expanded(
                                         child: Text(
                                           appModuleLabel(l10n, module),
-                                          style: Theme.of(
-                                            c,
-                                          ).textTheme.titleSmall,
+                                          style: Theme.of(c)
+                                              .textTheme
+                                              .titleSmall,
                                         ),
                                       ),
                                     ],

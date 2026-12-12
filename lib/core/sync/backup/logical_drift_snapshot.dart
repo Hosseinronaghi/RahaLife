@@ -10,6 +10,14 @@ import '../causal_clock.dart';
 import '../sync_contract.dart';
 import '../drift_sync_store.dart';
 
+typedef MergePlan = ({
+  int total,
+  int writes,
+  int deletions,
+  int conflicts,
+  int attachments,
+});
+
 class LogicalDriftSnapshotService {
   LogicalDriftSnapshotService({AppDatabase? database})
     : db = database ?? appDatabase;
@@ -41,16 +49,25 @@ class LogicalDriftSnapshotService {
         .toList(growable: false);
   }
 
+  Future<MergePlan> previewEntities(Object? rows) =>
+      _process(rows, preview: true);
+
   /// Non-destructive restore: a backup can fill a new device or recover older
   /// records without erasing newer local edits created after that backup.
   /// Imported rows are queued as baseline deltas so a later record sync can
   /// reconcile them with the selected provider.
-  Future<int> mergeEntities(Object? rawEntities) async {
+  Future<int> mergeEntities(Object? rawEntities) async =>
+      (await _process(rawEntities, preview: false)).writes;
+
+  Future<MergePlan> _process(
+    Object? rawEntities, {
+    required bool preview,
+  }) async {
     if (rawEntities is! List || rawEntities.any((e) => e is! Map)) {
       throw const FormatException('Invalid backup record list.');
     }
     final seen = <String>{};
-    var merged = 0;
+    var merged = 0, conflicts = 0, deletions = 0, attachments = 0;
     await db.transaction(() async {
       for (final raw in rawEntities) {
         final map = Map<String, Object?>.from(raw as Map);
@@ -80,13 +97,15 @@ class LogicalDriftSnapshotService {
           throw const FormatException('Backup payload identifier mismatch');
         }
         final rawClock = map['clock'];
-        if (rawClock != null && (rawClock is! Map ||
-            rawClock.values.any((v) => v is! int || v < 0))) {
+        if (rawClock != null &&
+            (rawClock is! Map ||
+                rawClock.values.any((v) => v is! int || v < 0))) {
           throw const FormatException('Invalid backup clock');
         }
         final clock = rawClock is Map && rawClock.isNotEmpty
             ? Map<String, int>.from(rawClock)
             : <String, int>{device: version};
+        if (type == 'attachment_blob' && deleted == null) attachments++;
         final existing =
             await (db.select(db.entityDocuments)
                   ..where((r) => r.entityType.equals(type) & r.id.equals(id)))
@@ -105,6 +124,8 @@ class LogicalDriftSnapshotService {
                   (canonicalJson(payload) !=
                           canonicalJson(jsonDecode(existing.payloadJson)) ||
                       (deleted != null) != (existing.deletedAt != null)))) {
+            conflicts++;
+            if (preview) continue;
             final store = DriftSyncStore(providerId: 'restore', database: db);
             await store.saveConflicts([
               SyncConflict(
@@ -126,6 +147,12 @@ class LogicalDriftSnapshotService {
             ]);
           }
           if (order != ClockOrder.before) continue;
+        }
+        if (existing != null && existing.deletedAt == null && deleted != null)
+          deletions++;
+        if (preview) {
+          merged++;
+          continue;
         }
         final encoded = canonicalJson(payload);
         await db
@@ -161,7 +188,13 @@ class LogicalDriftSnapshotService {
         merged++;
       }
     });
-    return merged;
+    return (
+      total: rawEntities.length,
+      writes: merged,
+      conflicts: conflicts,
+      deletions: deletions,
+      attachments: attachments,
+    );
   }
 
   DateTime? _date(Object? value) {
