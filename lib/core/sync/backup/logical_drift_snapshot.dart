@@ -57,7 +57,10 @@ class LogicalDriftSnapshotService {
         final id = map['id']?.toString() ?? '',
             type = map['entityType']?.toString() ?? '',
             device = map['deviceId']?.toString() ?? '';
-        final version = (map['version'] as num?)?.toInt() ?? 1;
+        final version = map.containsKey('version') ? map['version'] : 1;
+        if (version is! int || version < 1) {
+          throw const FormatException('Invalid backup revision.');
+        }
         final updated = _date(map['updatedAtUtc']),
             created = _date(map['createdAtUtc']),
             deleted = _nullableDate(map['deletedAtUtc']);
@@ -77,7 +80,8 @@ class LogicalDriftSnapshotService {
           throw const FormatException('Backup payload identifier mismatch');
         }
         final rawClock = map['clock'];
-        if (rawClock is Map && rawClock.values.any((v) => v is! int || v < 0)) {
+        if (rawClock != null && (rawClock is! Map ||
+            rawClock.values.any((v) => v is! int || v < 0))) {
           throw const FormatException('Invalid backup clock');
         }
         final clock = rawClock is Map && rawClock.isNotEmpty
@@ -167,6 +171,7 @@ class LogicalDriftSnapshotService {
 
   DateTime? _nullableDate(Object? value) {
     if (value == null) return null;
-    return _date(value);
+    return _date(value) ??
+        (throw const FormatException('Invalid deletion timestamp.'));
   }
 }

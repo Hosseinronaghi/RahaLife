@@ -224,8 +224,8 @@ class LocalBackupService {
     if (decoded is! Map || decoded['format'] != 'raha-life-backup') {
       throw const FormatException('Invalid Raha Life backup.');
     }
-    final version = (decoded['payloadVersion'] as num?)?.toInt() ?? 0;
-    if (version > _payloadVersion || version < 1) {
+    final version = decoded['payloadVersion'];
+    if (version is! int || version > _payloadVersion || version < 1) {
       throw const FormatException('Unsupported Raha Life backup version.');
     }
 

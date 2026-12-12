@@ -38,6 +38,7 @@ class SyncConnectionProfile {
     this.config = const <String, String>{},
     this.lastTestedAt,
     this.lastSuccessAt,
+    this.lastUploadAt,
     this.lastError,
   });
 
@@ -60,6 +61,7 @@ class SyncConnectionProfile {
           : const <String, String>{},
       lastTestedAt: _parseDate(json['lastTestedAt']),
       lastSuccessAt: _parseDate(json['lastSuccessAt']),
+      lastUploadAt: _parseDate(json['lastUploadAt']),
       lastError: json['lastError'] as String?,
     );
   }
@@ -73,7 +75,14 @@ class SyncConnectionProfile {
   final Map<String, String> config;
   final DateTime? lastTestedAt;
   final DateTime? lastSuccessAt;
+  final DateTime? lastUploadAt;
   final String? lastError;
+
+  bool backupDue(DateTime now) {
+    final uploaded = lastUploadAt;
+    if (uploaded == null || uploaded.isAfter(now)) return true;
+    return now.difference(uploaded) >= const Duration(hours: 6);
+  }
 
   SyncConnectionProfile copyWith({
     String? name,
@@ -84,7 +93,9 @@ class SyncConnectionProfile {
     Map<String, String>? config,
     DateTime? lastTestedAt,
     DateTime? lastSuccessAt,
+    DateTime? lastUploadAt,
     String? lastError,
+    bool resetUpload = false,
     bool clearLastError = false,
   }) {
     return SyncConnectionProfile(
@@ -97,6 +108,7 @@ class SyncConnectionProfile {
       config: config ?? this.config,
       lastTestedAt: lastTestedAt ?? this.lastTestedAt,
       lastSuccessAt: lastSuccessAt ?? this.lastSuccessAt,
+      lastUploadAt: resetUpload ? null : lastUploadAt ?? this.lastUploadAt,
       lastError: clearLastError ? null : lastError ?? this.lastError,
     );
   }
@@ -111,6 +123,7 @@ class SyncConnectionProfile {
     'config': config,
     'lastTestedAt': lastTestedAt?.toUtc().toIso8601String(),
     'lastSuccessAt': lastSuccessAt?.toUtc().toIso8601String(),
+    'lastUploadAt': lastUploadAt?.toUtc().toIso8601String(),
     'lastError': lastError,
   };
 }

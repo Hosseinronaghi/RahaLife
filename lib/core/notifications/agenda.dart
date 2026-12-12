@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import '../../features/medication/domain/medication_dose.dart';
 import '../../features/cycle/domain/cycle_forecast.dart';
 import '../../features/people/domain/person.dart';
@@ -18,6 +19,7 @@ class AgendaItem {
     this.route,
     this.plan, {
     this.done = false,
+    this.doseOutcome,
     this.type = 'affair',
     this.entityId,
     this.entityType,
@@ -27,12 +29,14 @@ class AgendaItem {
   final DateTime at;
   final ReminderPlan plan;
   final bool done;
+  final DoseOutcome? doseOutcome;
+  bool get completed => doseOutcome == null ? done : doseOutcome == DoseOutcome.taken;
 }
 
 final agendaProvider = StreamProvider<List<AgendaItem>>(
   (ref) =>
       (appDatabase.select(appDatabase.entityDocuments)..where(
-            (r) => r.entityType.isIn([
+            (r) => r.deletedAt.isNull() & r.entityType.isIn([
               'home_entry',
               'person',
               'medication_plan',
@@ -194,6 +198,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                         date,
                         '/medication',
                         medicine.reminder,
+                        doseOutcome: doses[MedicationDose.occurrenceId(medicine.id, date)]?.outcome,
                         done: doses.containsKey(
                           MedicationDose.occurrenceId(medicine.id, date),
                         ),

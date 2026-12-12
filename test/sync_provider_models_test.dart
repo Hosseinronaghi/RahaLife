@@ -3,6 +3,23 @@ import 'package:raha_life/core/sync/providers/backup_target.dart';
 import 'package:raha_life/core/sync/providers/transport_security.dart';
 
 void main() {
+  test('only an upload delays backups for its own destination', () {
+    final now = DateTime.utc(2026, 12, 1);
+    final tested = SyncConnectionProfile(
+      id: 'a', name: 'Drive', kind: SyncProviderKind.googleDrive,
+      purpose: SyncTargetPurpose.backup, lastSuccessAt: now,
+    );
+    final legacy = tested.toJson()..remove('lastUploadAt');
+    expect(SyncConnectionProfile.fromJson(legacy).backupDue(now), isTrue);
+    final saved = SyncConnectionProfile.fromJson(
+      tested.copyWith(lastUploadAt: now).toJson(),
+    );
+    expect(saved.backupDue(now.add(const Duration(minutes: 359))), isFalse);
+    expect(saved.backupDue(now.add(const Duration(hours: 6))), isTrue);
+    expect(saved.backupDue(now.subtract(const Duration(hours: 1))), isTrue);
+    expect(saved.copyWith(resetUpload: true).backupDue(now), isTrue);
+  });
+
   test('sync connection profile survives json round-trip', () {
     final profile = SyncConnectionProfile(
       id: 'connection-1',

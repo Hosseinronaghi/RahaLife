@@ -88,7 +88,10 @@ class SyncCenterScreen extends ConsumerWidget {
     String? failureDetails,
   }) async {
     if (!context.mounted) return;
-    final message = success
+    final message = !success && failureDetails == 'backup_destinations_failed'
+        ? _t(context, 'پشتیبان‌گیری در بعضی مقصدها انجام نشد. زمان آخرین بارگذاری را بررسی کنید.',
+            'Not all backups succeeded. Check each destination.')
+        : success
         ? _t(context, successFa, successEn)
         : _t(
             context,
@@ -355,7 +358,9 @@ class SyncCenterScreen extends ConsumerWidget {
     final notifier = ref.read(syncSettingsProvider.notifier);
     final busy = state.busyConnectionId != null;
     final syncReady = state.connections.any(_canRecordSync);
-    final backupReady = state.connections.any(_canBackup);
+    final destinations = state.connections.where(_canBackup).toList();
+    final backupReady = destinations.isNotEmpty &&
+        state.strategy == PersonalSyncStrategy.providerBased;
     String stamp(DateTime? date) => date == null
         ? _t(context, 'هنوز انجام نشده', 'Not yet completed')
         : '${compactDualDate(date.toLocal(), Localizations.localeOf(context))} — ${TimeOfDay.fromDateTime(date.toLocal()).format(context)}';
@@ -504,10 +509,33 @@ class SyncCenterScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  _t(context, 'آخرین پشتیبان: ', 'Last backup: ') +
-                      stamp(state.lastBackupAt),
-                ),
+                Text(_t(context, 'آخرین ذخیره در فایل یا فضای ابری: ',
+                    'Last file export or upload: ') + stamp(state.lastBackupAt)),
+                for (final target in destinations)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(target.lastUploadAt == null
+                        ? Icons.cloud_outlined : Icons.cloud_done_outlined),
+                    title: Text(target.name),
+                    subtitle: Text(target.lastUploadAt == null
+                        ? _t(context, 'هنوز بارگذاری موفقی ثبت نشده',
+                            'No successful upload recorded')
+                        : stamp(target.lastUploadAt)),
+                    trailing: IconButton(
+                      tooltip: _t(context, 'پشتیبان‌گیری اکنون', 'Back up now'),
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      onPressed: busy ? null : () async {
+                        final ok = await notifier.backupToConnection(target.id);
+                        if (!context.mounted) return;
+                        await _showResult(context, success: ok,
+                            successFa: 'پشتیبان بارگذاری شد.',
+                            successEn: 'Backup uploaded.');
+                      },
+                    ),
+                  ),
+                if (!backupReady)
+                  Text(_t(context, 'برای پشتیبان‌گیری خودکار، یک مقصد پشتیبان فعال کنید.',
+                      'Enable a backup destination for automatic backups.')),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -516,8 +544,8 @@ class SyncCenterScreen extends ConsumerWidget {
                   subtitle: Text(
                     _t(
                       context,
-                      'در زمان فعالیت برنامه و با مقصد تنظیم‌شده',
-                      'While the app is active, using a configured destination',
+                      'هنگام فعالیت برنامه، برای هر مقصد با فاصلهٔ حداقل ۶ ساعت',
+                      'While the app is active, at least six hours apart per destination',
                     ),
                   ),
                   value: backupReady && state.autoBackup,

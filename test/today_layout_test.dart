@@ -1,3 +1,5 @@
+import 'package:raha_life/core/notifications/reminder_models.dart';
+import 'package:raha_life/features/medication/domain/medication_dose.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,13 @@ import 'package:raha_life/features/sync/presentation/sync_controller.dart';
 import 'package:raha_life/l10n/generated/app_localizations.dart';
 
 void main() {
+  test('handled doses only count as completed when taken', () {
+    for (final outcome in DoseOutcome.values) {
+      final item = AgendaItem('dose', 'test', DateTime.utc(2026), '/medication',
+          const ReminderPlan(), done: true, doseOutcome: outcome);
+      expect(item.completed, outcome == DoseOutcome.taken);
+    }
+  });
   for (final width in [360.0, 800.0, 1280.0]) {
     testWidgets('Today RTL at $width with large text has no layout exception', (
       tester,
