@@ -3,7 +3,7 @@ name: Verify Android upgrade on emulator
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/v0.10.0-dev.5', 'review/backup-today-4025']
+    branches: [main, 'review/v0.10.0-dev.5']
 
 permissions:
   contents: read

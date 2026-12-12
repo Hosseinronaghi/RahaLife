@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,10 +36,26 @@ class GlobalSearchScreen extends ConsumerStatefulWidget {
 
 class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   final controller = TextEditingController();
+  Timer? _searchDelay;
+  String query = '';
+
+  void _search(String raw) {
+    _searchDelay?.cancel();
+    final normalized = normalizeSearch(raw);
+    if (normalized == query) return;
+    if (normalized.isEmpty) {
+      setState(() => query = '');
+      return;
+    }
+    _searchDelay = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) setState(() => query = normalized);
+    });
+  }
   _SearchKind filter = _SearchKind.all;
 
   @override
   void dispose() {
+    _searchDelay?.cancel();
     controller.dispose();
     super.dispose();
   }
@@ -45,7 +63,6 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final query = normalizeSearch(controller.text);
     final results = <_SearchItem>[];
 
     if (query.isNotEmpty) {
@@ -184,7 +201,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             child: TextField(
               controller: controller,
               autofocus: true,
-              onChanged: (_) => setState(() {}),
+              onChanged: _search,
               decoration: InputDecoration(
                 hintText: l10n.searchEverything,
                 prefixIcon: const Icon(Icons.search_rounded),
@@ -193,7 +210,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                     : IconButton(
                         onPressed: () {
                           controller.clear();
-                          setState(() {});
+                          _search('');
                         },
                         icon: const Icon(Icons.close_rounded),
                       ),
@@ -239,7 +256,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                         child: ListTile(
                           leading: CircleAvatar(child: Icon(item.icon)),
                           title: Text(item.title),
-                          subtitle: Text(item.subtitle),
+                          subtitle: Text(item.subtitle, maxLines: 3, overflow: TextOverflow.ellipsis),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: item.onTap,
                         ),
