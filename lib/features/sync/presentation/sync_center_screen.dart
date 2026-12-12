@@ -300,8 +300,9 @@ class SyncCenterScreen extends ConsumerWidget {
       confirm: (preview) => _confirmRestore(context, preview),
     );
     if (!context.mounted ||
-        ref.read(syncSettingsProvider).lastActionMessage == 'restore_cancelled')
+        ref.read(syncSettingsProvider).lastActionMessage == 'restore_cancelled') {
       return;
+    }
     await _showResult(
       context,
       success: ok,
@@ -1103,8 +1104,9 @@ class SyncCenterScreen extends ConsumerWidget {
                         );
                         if (!context.mounted ||
                             ref.read(syncSettingsProvider).lastActionMessage ==
-                                'restore_cancelled')
+                                'restore_cancelled') {
                           return;
+                        }
                         await _showResult(
                           context,
                           success: ok,

@@ -148,8 +148,9 @@ class LogicalDriftSnapshotService {
           }
           if (order != ClockOrder.before) continue;
         }
-        if (existing != null && existing.deletedAt == null && deleted != null)
+        if (existing != null && existing.deletedAt == null && deleted != null) {
           deletions++;
+        }
         if (preview) {
           merged++;
           continue;
