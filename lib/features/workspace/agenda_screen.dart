@@ -18,7 +18,13 @@ class AgendaScreen extends ConsumerWidget {
       ),
       body: values.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, s) => Center(child: Text(e.toString())),
+        error: (e, s) => Center(
+          child: OutlinedButton.icon(
+            onPressed: () => ref.invalidate(agendaProvider),
+            icon: const Icon(Icons.refresh),
+            label: Text(tr(c, 'موعدها خوانده نشد؛ تلاش دوباره', 'Retry loading agenda')),
+          ),
+        ),
         data: (all) {
           final now = DateTime.now();
           final start = DateTime(now.year, now.month, now.day);

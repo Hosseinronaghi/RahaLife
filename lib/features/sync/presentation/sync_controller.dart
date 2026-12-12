@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
@@ -59,6 +60,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
   StreamSubscription<int>? _conflictMetricSubscription;
   Timer? _autoSyncDebounce;
   Timer? _poll;
+  Timer? _backupPoll;
   Future<void> _operationTail = Future<void>.value();
   Future<T> _exclusive<T>(Future<T> Function() action) {
     final next = _operationTail.then((_) => action());
@@ -120,6 +122,9 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     );
     await _refreshSyncMetrics();
     _startMetricWatch();
+    _backupPoll = Timer.periodic(const Duration(minutes: 30), (_) {
+      if (!_disposed) unawaited(runAutoBackupIfDue());
+    });
     _poll = Timer.periodic(const Duration(minutes: 2), (_) {
       if (!_disposed) unawaited(runAutoSyncIfEnabled());
     });
@@ -146,6 +151,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     state = state.copyWith(autoBackup: value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_autoBackupKey, value);
+    if (value) unawaited(runAutoBackupIfDue());
   }
 
   Future<void> setAutoSync(bool value) async {
@@ -207,7 +213,12 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     state = state.copyWith(
       connections: <SyncConnectionProfile>[
         for (final item in state.connections)
-          if (item.id == profile.id) profile else item,
+          if (item.id == profile.id)
+            profile.copyWith(resetUpload: credentials != null ||
+                old?.kind != profile.kind ||
+                !mapEquals(old?.config, profile.config))
+          else
+            item,
       ],
     );
     await _persistConnections();
@@ -314,6 +325,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       final now = DateTime.now().toUtc();
       final updated = profile.copyWith(
         lastSuccessAt: now,
+        lastUploadAt: now,
         clearLastError: true,
       );
       state = state.copyWith(
@@ -585,9 +597,8 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         state.strategy != PersonalSyncStrategy.providerBased) {
       return false;
     }
-    final last = state.lastBackupAt;
-    if (last != null &&
-        DateTime.now().toUtc().difference(last) < const Duration(hours: 6)) {
+    if (!state.connections.any((p) =>
+        _backupEnabled(p) && p.backupDue(DateTime.now().toUtc()))) {
       return false;
     }
     if (state.wifiOnly) {
@@ -597,25 +608,39 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
           connectivity.contains(ConnectivityResult.ethernet);
       if (!allowed) return false;
     }
-    return backupAllEnabled();
+    return backupAllEnabled(onlyDue: true);
   }
 
-  Future<bool> backupAllEnabled() async {
-    final targets = state.connections
-        .where(
-          (item) =>
-              item.enabled &&
-              (item.purpose == SyncTargetPurpose.backup ||
-                  item.purpose == SyncTargetPurpose.both) &&
-              supportsAutomaticBackup(item.kind),
-        )
-        .toList();
-    if (targets.isEmpty) return false;
-    var anySuccess = false;
-    for (final target in targets) {
-      if (await backupToConnection(target.id)) anySuccess = true;
-    }
-    return anySuccess;
+  bool _backupEnabled(SyncConnectionProfile item) =>
+      item.enabled &&
+      item.purpose != SyncTargetPurpose.sync &&
+      supportsAutomaticBackup(item.kind);
+
+  Future<bool> backupAllEnabled({bool onlyDue = false}) {
+    final ids = state.connections.where(_backupEnabled).map((p) => p.id).toList();
+    return _exclusive(() async {
+      var attempted = 0;
+      var failed = 0;
+      for (final id in ids) {
+        if (_disposed) return false;
+        final target = state.connectionById(id);
+        if (target == null || !_backupEnabled(target)) continue;
+        if (onlyDue && (!state.autoBackup ||
+            state.strategy != PersonalSyncStrategy.providerBased ||
+            !target.backupDue(DateTime.now().toUtc()))) {
+          continue;
+        }
+        attempted++;
+        if (!await _backupToConnection(id)) failed++;
+      }
+      if (failed > 0 && !_disposed) {
+        state = state.copyWith(
+          lastActionSucceeded: false,
+          lastActionMessage: 'backup_destinations_failed',
+        );
+      }
+      return attempted > 0 && failed == 0;
+    });
   }
 
   Future<bool> restoreLatestFromConnection(String id) =>
@@ -810,6 +835,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     unawaited(_conflictMetricSubscription?.cancel());
     _autoSyncDebounce?.cancel();
     _poll?.cancel();
+    _backupPoll?.cancel();
     super.dispose();
   }
 }

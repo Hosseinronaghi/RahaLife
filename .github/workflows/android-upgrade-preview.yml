@@ -10,6 +10,12 @@ permissions:
 
 jobs:
   upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline:
+          - d6c7838ee395651608f662087fddb7f4452678fc
+          - 30e64f112bf1d890edd8398f928c94eb597b766c
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -21,7 +27,7 @@ jobs:
           path: candidate
       - uses: actions/checkout@v5
         with:
-          ref: d6c7838ee395651608f662087fddb7f4452678fc
+          ref: ${{ matrix.baseline }}
           path: baseline
       - uses: actions/setup-java@v5
         with:
@@ -76,7 +82,7 @@ jobs:
               dart run build_runner build --delete-conflicting-outputs
               build_code=()
               # The previously distributed x86_64 APK had the highest ABI code.
-              if [[ "$project" == baseline ]]; then build_code=(--build-number=4021); fi
+              if [[ "$project" == baseline && "${{ matrix.baseline }}" == d6c7838* ]]; then build_code=(--build-number=4021); fi
               flutter build apk --debug --target-platform android-x64 "${build_code[@]}"
             )
           done

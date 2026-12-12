@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../projects/domain/project.dart';
+import '../../../core/localization/locale_formatters.dart';
 import '../../projects/presentation/projects_controller.dart';
 import 'notes_controller.dart';
 
@@ -17,7 +17,10 @@ class NotesScreen extends ConsumerWidget {
         .watch(notesProvider)
         .where((item) => !item.archived)
         .toList();
-    final projects = ref.watch(projectsProvider);
+    final projects = {
+      for (final project in ref.watch(projectsProvider)) project.id: project,
+    };
+    final locale = Localizations.localeOf(context);
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.professionalNotes)),
@@ -53,7 +56,7 @@ class NotesScreen extends ConsumerWidget {
                 final note = notes[index];
                 final project = note.projectId == null
                     ? null
-                    : _projectById(projects, note.projectId!);
+                    : projects[note.projectId];
                 return Card(
                   child: ListTile(
                     contentPadding: const EdgeInsets.all(16),
@@ -76,6 +79,9 @@ class NotesScreen extends ConsumerWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        const SizedBox(height: 6),
+                        Text(primaryDateLabel(note.updatedAt.toLocal(), locale),
+                            style: Theme.of(context).textTheme.labelMedium),
                         if (project != null) ...[
                           const SizedBox(height: 7),
                           Chip(
@@ -84,13 +90,13 @@ class NotesScreen extends ConsumerWidget {
                               Icons.workspaces_rounded,
                               size: 16,
                             ),
-                            label: Text(project.title),
+                            label: Text(project.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                           ),
                         ],
                       ],
                     ),
                     trailing: PopupMenuButton<String>(
-                      onSelected: (value) {
+                      onSelected: (value) async {
                         if (value == 'pin') {
                           ref
                               .read(notesProvider.notifier)
@@ -98,6 +104,28 @@ class NotesScreen extends ConsumerWidget {
                         } else if (value == 'archive') {
                           ref.read(notesProvider.notifier).archive(note.id);
                         } else if (value == 'delete') {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialog) => AlertDialog(
+                              scrollable: true,
+                              title: Text(locale.languageCode == 'fa'
+                                  ? 'یادداشت حذف شود؟' : 'Delete note?'),
+                              content: Text(note.title.isEmpty
+                                  ? note.plainText : note.title,
+                                  maxLines: 3, overflow: TextOverflow.ellipsis),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialog, false),
+                                  child: Text(l10n.cancel),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(dialog, true),
+                                  child: Text(l10n.delete),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !context.mounted) return;
                           ref.read(notesProvider.notifier).delete(note.id);
                         }
                       },
@@ -123,17 +151,11 @@ class NotesScreen extends ConsumerWidget {
                 );
               },
             ),
-      floatingActionButton: FloatingActionButton.small(
+      floatingActionButton: notes.isEmpty ? null : FloatingActionButton.small(
+        tooltip: l10n.newNote,
         onPressed: () => context.push('/notes/edit'),
         child: const Icon(Icons.add_rounded),
       ),
     );
   }
-}
-
-ProjectData? _projectById(Iterable<ProjectData> items, String id) {
-  for (final item in items) {
-    if (item.id == id) return item;
-  }
-  return null;
 }

@@ -110,14 +110,16 @@ class ReminderCoordinator {
     List<AgendaItem> items,
   ) async {
     final fa = (prefs.getString('settings.locale') ?? 'fa') == 'fa';
+    final now = DateTime.now();
     final today = items
         .where(
           (e) =>
-              e.at.year == DateTime.now().year &&
-              e.at.month == DateTime.now().month &&
-              e.at.day == DateTime.now().day,
+              e.at.year == now.year &&
+              e.at.month == now.month &&
+              e.at.day == now.day,
         )
         .toList();
+    final upcoming = today.where((e) => !e.done && !e.at.isBefore(now)).firstOrNull;
     String first(String type) =>
           today.where((e) => e.type == type).map(
           (item) => publicReminderTitle(item, fa: fa),
@@ -126,9 +128,9 @@ class ReminderCoordinator {
       RahaWidgetDashboardData(
         todayTitle: fa ? 'امروز' : 'Today',
         todaySummary: '${today.length}',
-        todayNextItem: today.isEmpty
+        todayNextItem: upcoming == null
             ? '—'
-            : publicReminderTitle(today.first, fa: fa),
+            : publicReminderTitle(upcoming, fa: fa),
         affairsTitle: fa ? 'کارها' : 'Tasks',
         affairsSummary: first('affair'),
         medicationTitle: fa ? 'دارو' : 'Medication',

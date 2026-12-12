@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class RichNote {
   const RichNote({
     required this.id,
@@ -18,7 +20,9 @@ class RichNote {
     title: json['title'] as String? ?? '',
     deltaJson:
         json['deltaJson'] as String? ??
-        '[{"insert":"${(json['plainText'] as String? ?? '').replaceAll('"', '\\"')}\\n"}]',
+        jsonEncode([
+          {'insert': '${json['plainText'] as String? ?? ''}\n'},
+        ]),
     plainText: json['plainText'] as String? ?? '',
     updatedAt: DateTime.parse(json['updatedAt']! as String),
     tags: (json['tags'] as List<dynamic>? ?? const [])

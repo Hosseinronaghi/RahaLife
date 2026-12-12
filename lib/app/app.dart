@@ -35,9 +35,27 @@ class _RahaLifeAppState extends ConsumerState<RahaLifeApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    var checkedAt = DateTime.now();
     _timezoneTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
       final changed = await ReminderService.instance.refreshTimezone();
-      if (changed && mounted) ref.invalidate(agendaProvider);
+      if (!mounted) return;
+      final now = DateTime.now();
+      final previous = checkedAt;
+      checkedAt = now;
+      if (changed || !DateUtils.isSameDay(previous, now) || now.isBefore(previous)) {
+        ref.invalidate(agendaProvider);
+        return;
+      }
+      // Refill the OS notification window without rereading every document.
+      final items = ref.read(agendaProvider).valueOrNull;
+      if (items != null && items.any((item) {
+        if (item.done) return false;
+        final fire = item.at.subtract(Duration(minutes: item.plan.minutesBefore));
+        return (item.plan.enabled && fire.isAfter(previous) && !fire.isAfter(now)) ||
+            (item.at.isAfter(previous) && !item.at.isAfter(now));
+      })) {
+        _reminders.update(items);
+      }
     });
     ReminderService.instance.selectedPayload.addListener(_handleReminderTap);
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleReminderTap());

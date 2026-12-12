@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import '../../features/medication/domain/medication_dose.dart';
 import '../../features/cycle/domain/cycle_forecast.dart';
 import '../../features/people/domain/person.dart';
@@ -18,6 +19,7 @@ class AgendaItem {
     this.route,
     this.plan, {
     this.done = false,
+    this.doseOutcome,
     this.type = 'affair',
     this.entityId,
     this.entityType,
@@ -27,12 +29,14 @@ class AgendaItem {
   final DateTime at;
   final ReminderPlan plan;
   final bool done;
+  final DoseOutcome? doseOutcome;
+  bool get completed => doseOutcome == null ? done : doseOutcome == DoseOutcome.taken;
 }
 
 final agendaProvider = StreamProvider<List<AgendaItem>>(
   (ref) =>
       (appDatabase.select(appDatabase.entityDocuments)..where(
-            (r) => r.entityType.isIn([
+            (r) => r.deletedAt.isNull() & r.entityType.isIn([
               'home_entry',
               'person',
               'medication_plan',
@@ -53,8 +57,9 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
             final people = <Person>[];
             final home = <HomeEntry>[];
             final doses = <String, MedicationDose>{};
+            const firstPass = {'medication_dose', 'person', 'home_entry'};
             for (final row in rows) {
-              if (row.deletedAt != null) continue;
+              if (!firstPass.contains(row.entityType)) continue;
               try {
                 final data = Map<String, Object?>.from(
                   jsonDecode(row.payloadJson) as Map,
@@ -110,9 +115,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
               }
             }
             for (final row in rows) {
-              if (row.deletedAt != null) {
-                continue;
-              }
+              if (firstPass.contains(row.entityType)) continue;
               try {
                 final data = Map<String, Object?>.from(
                   jsonDecode(row.payloadJson) as Map,
@@ -122,10 +125,6 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                 }
                 if (row.entityType == 'cycle_log') {
                   cycles.add(CycleLog.fromJson(data));
-                  continue;
-                }
-                if (row.entityType == 'home_entry' ||
-                    row.entityType == 'person') {
                   continue;
                 }
                 if (row.entityType == 'entertainment') {
@@ -194,6 +193,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                         date,
                         '/medication',
                         medicine.reminder,
+                        doseOutcome: doses[MedicationDose.occurrenceId(medicine.id, date)]?.outcome,
                         done: doses.containsKey(
                           MedicationDose.occurrenceId(medicine.id, date),
                         ),
@@ -229,7 +229,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                               data['billType'] ??
                               row.entityType)
                           .toString(),
-                      at,
+                      at.toLocal(),
                       route,
                       ReminderPlan.fromJson(
                         data['reminder'] is Map

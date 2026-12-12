@@ -27,6 +27,16 @@ class DelayedNotes extends NotesNotifier {
 }
 
 void main() {
+  test('legacy multiline notes remain valid Quill documents', () {
+    const text = 'خط اول\n"quoted" C:\\notes\tend';
+    final note = RichNote.fromJson({
+      'id': 'old', 'plainText': text,
+      'updatedAt': '2026-10-01T00:00:00Z',
+    });
+    final document = Document.fromJson(jsonDecode(note.deltaJson) as List);
+    expect(document.toPlainText(), '$text\n');
+  });
+
   testWidgets(
     'note editor waits for the record and preserves its body when changing the title',
     (tester) async {

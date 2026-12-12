@@ -7,6 +7,23 @@ import 'package:raha_life/core/database/app_database.dart';
 import 'package:raha_life/core/sync/backup/logical_drift_snapshot.dart';
 
 void main() {
+  test('invalid tombstone rolls back earlier records and outbound changes', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final snapshot = LogicalDriftSnapshotService(database: db);
+    Map<String, Object?> row(String id) => {
+      'id': id, 'entityType': 'rich_note', 'deviceId': 'phone',
+      'version': 1, 'payload': {'id': id},
+      'createdAtUtc': '2026-01-01T00:00:00Z',
+      'updatedAtUtc': '2026-01-02T00:00:00Z',
+    };
+    await expectLater(snapshot.mergeEntities([
+      row('a'), {...row('b'), 'deletedAtUtc': 'broken'},
+    ]), throwsFormatException);
+    expect(await db.select(db.entityDocuments).get(), isEmpty);
+    expect(await db.select(db.syncChanges).get(), isEmpty);
+  });
+
   test('restore never overwrites an equal local revision', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final localTime = DateTime.utc(2026, 8, 15, 10);
