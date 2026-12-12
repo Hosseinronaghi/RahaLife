@@ -265,6 +265,374 @@ class _TodayState extends ConsumerState<TodayScreen> {
         .where((m) => !settings.hiddenModules.contains(m))
         .take(capacity)
         .toList();
+    final dayWidgets = <Widget>[
+      Container(
+        padding: EdgeInsets.all(MediaQuery.sizeOf(c).width < 550 ? 20 : 26),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          gradient: LinearGradient(
+            colors: [
+              scheme.primaryContainer,
+              scheme.tertiaryContainer.withValues(alpha: .6),
+            ],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              primaryDateLabel(date, locale),
+              style: Theme.of(c).textTheme.labelLarge,
+            ),
+            if (next != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                '${tr(c, 'برنامهٔ بعدی', 'Up next')} · ${localizedTime(next.at, locale)}',
+                style: Theme.of(c).textTheme.labelLarge,
+              ),
+              Text(
+                next.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            if (daily.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              LinearProgressIndicator(
+                value: done / daily.length,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(6),
+                semanticsLabel: tr(c, 'پیشرفت روز', 'Daily progress'),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _Metric(
+                  value: localizedNumber(daily.length, locale),
+                  label: tr(c, 'برنامهٔ روز', 'Planned'),
+                ),
+                _Metric(
+                  value: localizedNumber(done, locale),
+                  label: tr(c, 'انجام‌شده', 'Completed'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          ActionChip(
+            avatar: Icon(
+              sync.conflicts > 0 || sync.quarantinedChanges > 0
+                  ? Icons.sync_problem
+                  : Icons.sync_rounded,
+              size: 18,
+            ),
+            label: Text(
+              sync.conflicts > 0 || sync.quarantinedChanges > 0
+                  ? tr(c, 'نیاز به بررسی', 'Review sync')
+                  : sync.pendingChanges > 0
+                  ? tr(c, 'در انتظار همگام‌سازی', 'Waiting to sync')
+                  : tr(c, 'مرکز همگام‌سازی', 'Sync center'),
+            ),
+            onPressed: () => c.push('/sync'),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.backup_outlined, size: 18),
+            label: Text(switch (sync.lastBackupAt) {
+              final DateTime stamp =>
+                '${tr(c, 'پشتیبان', 'Backup')} · ${primaryDateLabel(stamp.toLocal(), locale)}',
+              null => tr(c, 'ساخت اولین پشتیبان', 'Create first backup'),
+            }),
+            onPressed: () => c.push('/sync'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            tr(c, 'مسیر روز', 'Your day'),
+            style: Theme.of(c).textTheme.titleLarge,
+          ),
+          FilterChip(
+            label: Text(tr(c, 'باقی‌مانده', 'Pending')),
+            selected: pendingOnly,
+            onSelected: (value) => setState(() => pendingOnly = value),
+          ),
+          IconButton.filledTonal(
+            tooltip: chronological
+                ? tr(c, 'گروه‌بندی بر اساس موضوع', 'Group by category')
+                : tr(c, 'مرتب‌سازی زمانی', 'Sort by time'),
+            icon: Icon(
+              chronological ? Icons.category_outlined : Icons.schedule,
+            ),
+            onPressed: () => setState(() => chronological = !chronological),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < 7; i++)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: ChoiceChip(
+                  selected: offset == i,
+                  onSelected: (_) => setState(() => offset = i),
+                  label: Text(
+                    i == 0
+                        ? tr(c, 'امروز', 'Today')
+                        : primaryDateLabel(
+                            DateTime(now.year, now.month, now.day + i),
+                            locale,
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (schedule.isLoading)
+        const Center(child: CircularProgressIndicator())
+      else if (schedule.hasError)
+        OutlinedButton.icon(
+          onPressed: () => ref.invalidate(agendaProvider),
+          icon: const Icon(Icons.refresh),
+          label: Text(
+            tr(c, 'برنامه خوانده نشد؛ تلاش دوباره', 'Retry loading agenda'),
+          ),
+        )
+      else if (items.isEmpty && daily.isNotEmpty)
+        TextButton.icon(
+          onPressed: () => setState(() => pendingOnly = false),
+          icon: const Icon(Icons.filter_alt_off_outlined),
+          label: Text(
+            tr(c, 'موردی باقی نمانده، نمایش همه', 'Nothing pending, show all'),
+          ),
+        )
+      else if (items.isEmpty)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              children: [
+                Icon(Icons.wb_sunny_outlined, size: 40, color: scheme.primary),
+                const SizedBox(height: 16),
+                Text(
+                  tr(
+                    c,
+                    'این روز هنوز برنامه‌ای ندارد',
+                    'Nothing planned for this day',
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => showQuickAdd(c),
+                  child: Text(l10n.addNewItem),
+                ),
+              ],
+            ),
+          ),
+        )
+      else
+        for (var itemIndex = 0; itemIndex < items.length; itemIndex++)
+          Builder(
+            builder: (c) {
+              final item = items[itemIndex];
+              final section =
+                  sectionNames[agendaSection(item.type)] ??
+                  ['سایر موعدها', 'Other events'];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!chronological &&
+                      (itemIndex == 0 ||
+                          agendaSection(items[itemIndex - 1].type) !=
+                              agendaSection(item.type)))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 18, 8, 10),
+                      child: Text(
+                        tr(c, section[0], section[1]),
+                        style: Theme.of(c).textTheme.titleMedium,
+                      ),
+                    ),
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: item.completed
+                              ? scheme.tertiaryContainer
+                              : scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(switch (item.doseOutcome) {
+                          DoseOutcome.notTaken => Icons.remove_circle_outline,
+                          DoseOutcome.postponed => Icons.snooze,
+                          _ => item.completed ? Icons.check : Icons.schedule,
+                        }),
+                      ),
+                      title: Text(
+                        item.title,
+                        style: TextStyle(
+                          fontWeight: item.completed
+                              ? FontWeight.normal
+                              : FontWeight.w600,
+                        ),
+                      ),
+
+                      subtitle: Text(
+                        [
+                          localizedTime(item.at, locale),
+                          if (chronological) tr(c, section[0], section[1]),
+                          if (item.doseOutcome == DoseOutcome.notTaken)
+                            tr(c, 'مصرف نشد', 'Not taken'),
+                          if (item.doseOutcome == DoseOutcome.postponed)
+                            tr(c, 'به تعویق افتاد', 'Postponed'),
+                          if (item.doseOutcome == DoseOutcome.taken)
+                            tr(c, 'مصرف شد', 'Taken'),
+                        ].join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        if (item.entityType == 'home_entry') {
+                          final entry = ref
+                              .read(effectiveHomeEntriesProvider)
+                              .where((e) => e.id == item.entityId)
+                              .firstOrNull;
+                          if (entry != null) {
+                            showEntryDetails(c, entry, occurrenceDate: item.at);
+                            return;
+                          }
+                        }
+                        c.push(item.route);
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+    ];
+    final spaces = <Widget>[
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              tr(c, 'فضاهای من', 'My spaces'),
+              style: Theme.of(c).textTheme.titleLarge,
+            ),
+          ),
+          TextButton(
+            onPressed: () => c.push('/lists'),
+            child: Text(tr(c, 'همهٔ بخش‌ها', 'All spaces')),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      LayoutBuilder(
+        builder: (c, b) {
+          final columns = b.maxWidth < 305
+              ? 1
+              : b.maxWidth > 900
+              ? 6
+              : b.maxWidth > 550
+              ? 3
+              : 2;
+          final width = (b.maxWidth - (columns - 1) * 12) / columns;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final module in modules)
+                SizedBox(
+                  width: width,
+                  child: Card(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () => c.push(appModuleRoute(module)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: b.maxWidth < 550
+                            ? Row(
+                                children: [
+                                  Icon(
+                                    appModuleIcon(module),
+                                    color: appModuleColor(module),
+                                    size: 26,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      appModuleLabel(l10n, module),
+                                      style: Theme.of(c).textTheme.titleSmall,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    appModuleIcon(module),
+                                    color: appModuleColor(module),
+                                    size: 28,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  Text(
+                                    appModuleLabel(l10n, module),
+                                    style: Theme.of(c).textTheme.titleSmall,
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 18),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final action in [
+            ('/records', 'مدیریت و بازگردانی', 'Edit & restore', Icons.history),
+            ('/bookmarks', 'نشانک‌ها', 'Bookmarks', Icons.bookmarks_outlined),
+            ('/connections', 'ارتباطات', 'Connections', Icons.people_outline),
+            ('/assistant', 'دستیار', 'Assistant', Icons.auto_awesome_outlined),
+          ])
+            ActionChip(
+              avatar: Icon(action.$4, size: 18),
+              label: Text(tr(c, action.$2, action.$3)),
+              onPressed: () => c.push(action.$1),
+            ),
+        ],
+      ),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -273,6 +641,13 @@ class _TodayState extends ConsumerState<TodayScreen> {
           style: Theme.of(c).textTheme.titleMedium,
         ),
         actions: [
+          if (MediaQuery.sizeOf(c).width < 920)
+            IconButton.filled(
+              tooltip: l10n.quickAdd,
+              color: scheme.onPrimary,
+              onPressed: () => showQuickAdd(c),
+              icon: const Icon(Icons.add),
+            ),
           IconButton(
             tooltip: l10n.search,
             onPressed: () => c.push('/search'),
@@ -290,416 +665,40 @@ class _TodayState extends ConsumerState<TodayScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showQuickAdd(c),
-        icon: const Icon(Icons.add),
-        label: Text(l10n.quickAdd),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
-        children: [
-          Container(
-            padding: EdgeInsets.all(MediaQuery.sizeOf(c).width < 550 ? 20 : 26),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              gradient: LinearGradient(
-                colors: [
-                  scheme.primaryContainer,
-                  scheme.tertiaryContainer.withValues(alpha: .6),
-                ],
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  primaryDateLabel(date, locale),
-                  style: Theme.of(c).textTheme.labelLarge,
-                ),
-                if (next != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '${tr(c, 'برنامهٔ بعدی', 'Up next')} · ${localizedTime(next.at, locale)}',
-                    style: Theme.of(c).textTheme.labelLarge,
-                  ),
-                  Text(
-                    next.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-                if (daily.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  LinearProgressIndicator(
-                    value: done / daily.length,
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(6),
-                    semanticsLabel: tr(c, 'پیشرفت روز', 'Daily progress'),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    _Metric(
-                      value: localizedNumber(daily.length, locale),
-                      label: tr(c, 'برنامهٔ روز', 'Planned'),
-                    ),
-                    _Metric(
-                      value: localizedNumber(done, locale),
-                      label: tr(c, 'انجام‌شده', 'Completed'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              ActionChip(
-                avatar: Icon(
-                  sync.conflicts > 0 || sync.quarantinedChanges > 0
-                      ? Icons.sync_problem
-                      : Icons.sync_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  sync.conflicts > 0 || sync.quarantinedChanges > 0
-                      ? tr(c, 'نیاز به بررسی', 'Review sync')
-                      : sync.pendingChanges > 0
-                      ? tr(c, 'در انتظار همگام‌سازی', 'Waiting to sync')
-                      : tr(c, 'مرکز همگام‌سازی', 'Sync center'),
-                ),
-                onPressed: () => c.push('/sync'),
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.backup_outlined, size: 18),
-                label: Text(switch (sync.lastBackupAt) {
-                  final DateTime stamp =>
-                    '${tr(c, 'پشتیبان', 'Backup')} · ${primaryDateLabel(stamp.toLocal(), locale)}',
-                  null => tr(c, 'ساخت اولین پشتیبان', 'Create first backup'),
-                }),
-                onPressed: () => c.push('/sync'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                tr(c, 'مسیر روز', 'Your day'),
-                style: Theme.of(c).textTheme.titleLarge,
-              ),
-              FilterChip(
-                label: Text(tr(c, 'باقی‌مانده', 'Pending')),
-                selected: pendingOnly,
-                onSelected: (value) => setState(() => pendingOnly = value),
-              ),
-              IconButton.filledTonal(
-                tooltip: chronological
-                    ? tr(c, 'گروه‌بندی بر اساس موضوع', 'Group by category')
-                    : tr(c, 'مرتب‌سازی زمانی', 'Sort by time'),
-                icon: Icon(
-                  chronological ? Icons.category_outlined : Icons.schedule,
-                ),
-                onPressed: () => setState(() => chronological = !chronological),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: ChoiceChip(
-                      selected: offset == i,
-                      onSelected: (_) => setState(() => offset = i),
-                      label: Text(
-                        i == 0
-                            ? tr(c, 'امروز', 'Today')
-                            : primaryDateLabel(
-                                DateTime(now.year, now.month, now.day + i),
-                                locale,
-                              ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (schedule.isLoading)
-            const Center(child: CircularProgressIndicator())
-          else if (schedule.hasError)
-            OutlinedButton.icon(
-              onPressed: () => ref.invalidate(agendaProvider),
-              icon: const Icon(Icons.refresh),
-              label: Text(
-                tr(c, 'برنامه خوانده نشد؛ تلاش دوباره', 'Retry loading agenda'),
-              ),
-            )
-          else if (items.isEmpty && daily.isNotEmpty)
-            TextButton.icon(
-              onPressed: () => setState(() => pendingOnly = false),
-              icon: const Icon(Icons.filter_alt_off_outlined),
-              label: Text(
-                tr(
-                  c,
-                  'موردی باقی نمانده، نمایش همه',
-                  'Nothing pending, show all',
-                ),
-              ),
-            )
-          else if (items.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.wb_sunny_outlined,
-                      size: 40,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      tr(
-                        c,
-                        'این روز هنوز برنامه‌ای ندارد',
-                        'Nothing planned for this day',
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => showQuickAdd(c),
-                      child: Text(l10n.addNewItem),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            for (var itemIndex = 0; itemIndex < items.length; itemIndex++)
-              Builder(
-                builder: (c) {
-                  final item = items[itemIndex];
-                  final section =
-                      sectionNames[agendaSection(item.type)] ??
-                      ['سایر موعدها', 'Other events'];
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!chronological &&
-                          (itemIndex == 0 ||
-                              agendaSection(items[itemIndex - 1].type) !=
-                                  agendaSection(item.type)))
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 18, 8, 10),
-                          child: Text(
-                            tr(c, section[0], section[1]),
-                            style: Theme.of(c).textTheme.titleMedium,
-                          ),
-                        ),
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
-                          leading: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: item.completed
-                                  ? scheme.tertiaryContainer
-                                  : scheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(switch (item.doseOutcome) {
-                              DoseOutcome.notTaken =>
-                                Icons.remove_circle_outline,
-                              DoseOutcome.postponed => Icons.snooze,
-                              _ =>
-                                item.completed ? Icons.check : Icons.schedule,
-                            }),
-                          ),
-                          title: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontWeight: item.completed
-                                  ? FontWeight.normal
-                                  : FontWeight.w600,
-                            ),
-                          ),
-
-                          subtitle: Text(
-                            [
-                              localizedTime(item.at, locale),
-                              if (chronological) tr(c, section[0], section[1]),
-                              if (item.doseOutcome == DoseOutcome.notTaken)
-                                tr(c, 'مصرف نشد', 'Not taken'),
-                              if (item.doseOutcome == DoseOutcome.postponed)
-                                tr(c, 'به تعویق افتاد', 'Postponed'),
-                              if (item.doseOutcome == DoseOutcome.taken)
-                                tr(c, 'مصرف شد', 'Taken'),
-                            ].join(' · '),
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            if (item.entityType == 'home_entry') {
-                              final entry = ref
-                                  .read(effectiveHomeEntriesProvider)
-                                  .where((e) => e.id == item.entityId)
-                                  .firstOrNull;
-                              if (entry != null) {
-                                showEntryDetails(
-                                  c,
-                                  entry,
-                                  occurrenceDate: item.at,
-                                );
-                                return;
-                              }
-                            }
-                            c.push(item.route);
-                          },
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-          const SizedBox(height: 28),
-          Row(
+      body: LayoutBuilder(
+        builder: (context, bounds) {
+          const inset = EdgeInsets.fromLTRB(20, 8, 20, 32);
+          if (bounds.maxWidth < 940) {
+            return ListView(
+              padding: inset,
+              children: [...dayWidgets, const SizedBox(height: 24), ...spaces],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  tr(c, 'فضاهای من', 'My spaces'),
-                  style: Theme.of(c).textTheme.titleLarge,
+                flex: 3,
+                child: ListView(
+                  key: const PageStorageKey('day-list'),
+                  primary: false,
+                  padding: inset,
+                  children: dayWidgets,
                 ),
               ),
-              TextButton(
-                onPressed: () => c.push('/lists'),
-                child: Text(tr(c, 'همهٔ بخش‌ها', 'All spaces')),
+              const VerticalDivider(width: 1),
+              Expanded(
+                flex: 2,
+                child: ListView(
+                  key: const PageStorageKey('spaces-list'),
+                  primary: false,
+                  padding: inset,
+                  children: spaces,
+                ),
               ),
             ],
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (c, b) {
-              final columns = b.maxWidth > 900
-                  ? 6
-                  : b.maxWidth > 550
-                  ? 3
-                  : 2;
-              final width = (b.maxWidth - (columns - 1) * 12) / columns;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final module in modules)
-                    SizedBox(
-                      width: width,
-                      child: Card(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: () => c.push(appModuleRoute(module)),
-                          child: Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: b.maxWidth < 550
-                                ? Row(
-                                    children: [
-                                      Icon(
-                                        appModuleIcon(module),
-                                        color: appModuleColor(module),
-                                        size: 26,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Text(
-                                          appModuleLabel(l10n, module),
-                                          style: Theme.of(
-                                            c,
-                                          ).textTheme.titleSmall,
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Icon(
-                                        appModuleIcon(module),
-                                        color: appModuleColor(module),
-                                        size: 28,
-                                      ),
-                                      const SizedBox(height: 18),
-                                      Text(
-                                        appModuleLabel(l10n, module),
-                                        style: Theme.of(c).textTheme.titleSmall,
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 28),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final action in [
-                (
-                  '/records',
-                  'مدیریت و بازگردانی',
-                  'Edit & restore',
-                  Icons.history,
-                ),
-                (
-                  '/bookmarks',
-                  'نشانک‌ها',
-                  'Bookmarks',
-                  Icons.bookmarks_outlined,
-                ),
-                (
-                  '/connections',
-                  'ارتباطات',
-                  'Connections',
-                  Icons.people_outline,
-                ),
-                (
-                  '/assistant',
-                  'دستیار',
-                  'Assistant',
-                  Icons.auto_awesome_outlined,
-                ),
-              ])
-                ActionChip(
-                  avatar: Icon(action.$4, size: 18),
-                  label: Text(tr(c, action.$2, action.$3)),
-                  onPressed: () => c.push(action.$1),
-                ),
-            ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
