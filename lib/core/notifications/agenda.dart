@@ -57,8 +57,9 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
             final people = <Person>[];
             final home = <HomeEntry>[];
             final doses = <String, MedicationDose>{};
+            const firstPass = {'medication_dose', 'person', 'home_entry'};
             for (final row in rows) {
-              if (row.deletedAt != null) continue;
+              if (!firstPass.contains(row.entityType)) continue;
               try {
                 final data = Map<String, Object?>.from(
                   jsonDecode(row.payloadJson) as Map,
@@ -114,9 +115,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
               }
             }
             for (final row in rows) {
-              if (row.deletedAt != null) {
-                continue;
-              }
+              if (firstPass.contains(row.entityType)) continue;
               try {
                 final data = Map<String, Object?>.from(
                   jsonDecode(row.payloadJson) as Map,
@@ -126,10 +125,6 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                 }
                 if (row.entityType == 'cycle_log') {
                   cycles.add(CycleLog.fromJson(data));
-                  continue;
-                }
-                if (row.entityType == 'home_entry' ||
-                    row.entityType == 'person') {
                   continue;
                 }
                 if (row.entityType == 'entertainment') {
@@ -234,7 +229,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                               data['billType'] ??
                               row.entityType)
                           .toString(),
-                      at,
+                      at.toLocal(),
                       route,
                       ReminderPlan.fromJson(
                         data['reminder'] is Map

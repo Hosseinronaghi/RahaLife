@@ -18,6 +18,12 @@ void main() {
       expect(item.completed, outcome == DoseOutcome.taken);
     }
   });
+  test('linked records appear beside their corresponding home entries', () {
+    expect(agendaSection('shopping_list'), agendaSection('shopping'));
+    expect(agendaSection('finance_transaction'), agendaSection('finance'));
+    expect(agendaSection('rich_note'), agendaSection('note'));
+    expect(agendaSection('call'), isNot(agendaSection('appointment')));
+  });
   for (final width in [360.0, 800.0, 1280.0]) {
     testWidgets('Today RTL at $width with large text has no layout exception', (
       tester,

@@ -9,6 +9,9 @@ void main() {
       id: 'a', name: 'Drive', kind: SyncProviderKind.googleDrive,
       purpose: SyncTargetPurpose.backup, lastSuccessAt: now,
     );
+    final failed = tested.copyWith(lastError: 'private diagnostic');
+    expect(failed.toJson().toString(), isNot(contains('private diagnostic')));
+    expect(SyncConnectionProfile.fromJson(failed.toJson()).lastError, isNotNull);
     final legacy = tested.toJson()..remove('lastUploadAt');
     expect(SyncConnectionProfile.fromJson(legacy).backupDue(now), isTrue);
     final saved = SyncConnectionProfile.fromJson(

@@ -188,16 +188,19 @@ class SyncCenterScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
+  Future<bool> _confirmRestore(BuildContext context, {String? source}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_t(context, 'بازیابی پشتیبان', 'Restore backup')),
+        scrollable: true,
+        title: Text(source == null
+            ? _t(context, 'بازیابی پشتیبان', 'Restore backup')
+            : _t(context, 'بازیابی از «$source»', 'Restore from “$source”')),
         content: Text(
           _t(
             context,
-            'اطلاعات موجود با داده‌های فایل پشتیبان ادغام/جایگزین می‌شوند. شناسه این دستگاه حفظ خواهد شد. پس از بازیابی بهتر است برنامه را یک‌بار ببندید و دوباره باز کنید.',
-            'Current data will be merged/replaced with the backup data. This device ID is preserved. Restart the app after restoring.',
+            'رکوردها با اطلاعات این دستگاه ادغام می‌شوند. تنظیمات موجود در پشتیبان جای تنظیمات فعلی را می‌گیرند. تغییرات هم‌زمان ممکن است نیاز به بررسی داشته باشند.',
+            'Records will be merged with this device. Saved preferences replace matching settings. Concurrent edits may need review.',
           ),
         ),
         actions: [
@@ -212,6 +215,11 @@ class SyncCenterScreen extends ConsumerWidget {
         ],
       ),
     );
+    return confirmed == true;
+  }
+
+  Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
+    final confirmed = await _confirmRestore(context);
     if (confirmed != true || !context.mounted) return;
     final notifier = ref.read(syncSettingsProvider.notifier);
     final ok = await notifier.importEncryptedBackup();
@@ -970,6 +978,10 @@ class SyncCenterScreen extends ConsumerWidget {
                         );
                       },
                       onRestore: () async {
+                        final confirmed = await _confirmRestore(
+                          context, source: connection.name,
+                        );
+                        if (!confirmed || !context.mounted) return;
                         final ok = await notifier.restoreLatestFromConnection(
                           connection.id,
                         );

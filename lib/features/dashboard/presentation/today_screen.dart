@@ -17,6 +17,14 @@ import '../../home/presentation/quick_add_sheet.dart';
 import '../../workspace/record_editor.dart';
 import '../../sync/presentation/sync_controller.dart';
 
+String agendaSection(String type) => switch (type) {
+  'shopping_list' => 'shopping',
+  'finance_transaction' => 'finance',
+  'rich_note' => 'note',
+  'cycle_conflict' => 'cycle',
+  _ => type,
+};
+
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
   @override
@@ -214,19 +222,27 @@ class _TodayState extends ConsumerState<TodayScreen> {
       'entertainment': ['سرگرمی', 'Entertainment'],
       'affair': ['کارها و پیگیری‌ها', 'Tasks and follow-ups'],
       'habit': ['عادت‌ها', 'Habits'],
+      'project': ['پروژه‌ها', 'Projects'],
+      'cycle': ['یادآوری‌های شخصی', 'Personal reminders'],
       'note': ['یادداشت‌ها', 'Notes'],
     };
     final order = sectionNames.keys.toList();
     items.sort((a, b) {
-      final x = order.indexOf(a.type), y = order.indexOf(b.type);
+      final x = order.indexOf(agendaSection(a.type)),
+          y = order.indexOf(agendaSection(b.type));
       final group = (x < 0 ? 99 : x).compareTo(y < 0 ? 99 : y);
       return group == 0 ? a.at.compareTo(b.at) : group;
     });
     final done = items.where((e) => e.completed).length;
-    final upcoming = items.where((e) => !e.done && !e.at.isBefore(now) &&
-        e.type != 'birthday').toList()..sort((a, b) => a.at.compareTo(b.at));
-    final next = upcoming.firstOrNull;
-    final sync = ref.watch(syncSettingsProvider);
+    // The agenda stream is chronological; grouping is only for the list.
+    final next = all.where((e) =>
+        DateUtils.isSameDay(e.at, date) && !e.done &&
+        !e.at.isBefore(now) && e.type != 'birthday').firstOrNull;
+    final sync = ref.watch(syncSettingsProvider.select((state) => (
+      conflicts: state.conflicts,
+      quarantinedChanges: state.quarantinedChanges,
+      pendingChanges: state.pendingChanges,
+    )));
     final settings = ref.watch(appSettingsProvider);
     final modules = slots
         .take(capacity)
@@ -292,8 +308,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
                 if (next != null) ...[
                   const SizedBox(height: 12),
                   Text(
-                    tr(c, 'برنامهٔ بعدی', 'Up next') +
-                        ' · ${localizedTime(next.at, locale)}',
+                    '${tr(c, 'برنامهٔ بعدی', 'Up next')} · ${localizedTime(next.at, locale)}',
                     style: Theme.of(c).textTheme.labelLarge,
                   ),
                   Text(next.title, maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -414,13 +429,13 @@ class _TodayState extends ConsumerState<TodayScreen> {
                 builder: (c) {
                   final item = items[itemIndex];
                   final section =
-                      sectionNames[item.type] ??
+                      sectionNames[agendaSection(item.type)] ??
                       ['سایر موعدها', 'Other events'];
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (itemIndex == 0 ||
-                          items[itemIndex - 1].type != item.type)
+                          agendaSection(items[itemIndex - 1].type) != agendaSection(item.type))
                         Padding(
                           padding: const EdgeInsets.fromLTRB(8, 18, 8, 10),
                           child: Text(

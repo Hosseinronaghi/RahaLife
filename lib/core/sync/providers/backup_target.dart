@@ -124,7 +124,8 @@ class SyncConnectionProfile {
     'lastTestedAt': lastTestedAt?.toUtc().toIso8601String(),
     'lastSuccessAt': lastSuccessAt?.toUtc().toIso8601String(),
     'lastUploadAt': lastUploadAt?.toUtc().toIso8601String(),
-    'lastError': lastError,
+    // Network exceptions can include private URLs. Persist only failure state.
+    'lastError': lastError == null ? null : 'connection_failed',
   };
 }
 
