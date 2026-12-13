@@ -2,6 +2,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raha_life/core/sync/sync_contract.dart';
 
 void main() {
+  test('reject a repeating page before applying its rows', () async {
+    final store = _MemoryStore()..cursor = 'same';
+    await expectLater(
+      RecordSyncEngine(
+        deviceId: 'phone',
+        store: store,
+        transport: _BrokenTransport(),
+      ).sync(),
+      throwsStateError,
+    );
+    expect(store.current, isEmpty);
+    expect(store.cursor, 'same');
+  });
+  test('contradictory acknowledgements leave pending data intact', () async {
+    final store = _MemoryStore(pending: [_sample]);
+    await expectLater(
+      RecordSyncEngine(
+        deviceId: 'phone',
+        store: store,
+        transport: _BrokenTransport(),
+      ).sync(),
+      throwsStateError,
+    );
+
+    expect(store.pending.single.changeId, 'x');
+    expect(store.conflicts, isEmpty);
+  });
   test(
     'record sync downloads remote changes and uploads local queue',
     () async {
@@ -142,4 +169,35 @@ class _MemoryTransport implements SyncTransport {
     required List<SyncEnvelope> changes,
   }) async =>
       SyncPushResult(accepted: changes.map((item) => item.changeId!).toList());
+}
+
+final _sample = SyncEnvelope(
+  changeId: 'x',
+  entityType: 'rich_note',
+  entityId: 'n',
+  operation: SyncOperation.upsert,
+  version: 1,
+  updatedAtUtc: DateTime.utc(2026),
+  deviceId: 'phone',
+  payload: const {'id': 'n'},
+);
+
+class _BrokenTransport implements SyncTransport {
+  @override
+  Future<SyncPullResult> pull({
+    required String deviceId,
+    String? cursor,
+  }) async => SyncPullResult(
+    changes: cursor == null ? [] : [_sample],
+    nextCursor: 'same',
+    hasMore: cursor != null,
+  );
+  @override
+  Future<SyncPushResult> push({
+    required String deviceId,
+    required List<SyncEnvelope> changes,
+  }) async => SyncPushResult(
+    accepted: ['x'],
+    conflicts: [SyncConflict(local: _sample, remote: _sample)],
+  );
 }

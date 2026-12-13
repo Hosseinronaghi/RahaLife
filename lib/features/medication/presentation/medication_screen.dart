@@ -1,3 +1,4 @@
+import '../../../core/widgets/module_band.dart';
 import 'medication_history_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
@@ -13,20 +14,32 @@ import '../domain/medication_catalog.dart';
 import '../domain/medication_plan.dart';
 import 'medication_controller.dart';
 
-class MedicationScreen extends ConsumerWidget {
+class MedicationScreen extends ConsumerStatefulWidget {
   const MedicationScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MedicationScreen> createState() => _MedicationScreenState();
+}
+
+class _MedicationScreenState extends ConsumerState<MedicationScreen> {
+  bool filtered = false;
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context);
-    final plans = ref.watch(medicationProvider);
+    final allItems = ref.watch(medicationProvider);
+    final matching = allItems
+        .where((item) => !item.isCourseFinished())
+        .toList(growable: false);
+    final plans = filtered ? matching : allItems;
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.medication),
         actions: [
           IconButton(
-            tooltip: 'Edit / Restore',
+            tooltip: locale.languageCode == 'fa'
+                ? 'ویرایش و بازیابی'
+                : 'Edit / Restore',
             icon: const Icon(Icons.edit_note),
             onPressed: () => context.push('/records'),
           ),
@@ -41,201 +54,243 @@ class MedicationScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: plans.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(30),
+      body: Column(
+        children: [
+          ModuleBand(
+            Area.medication,
+            matching.length,
+            filtered ? 'دوره‌های تمام‌نشده · نمایش همه' : 'دوره‌های تمام‌نشده',
+            filtered ? 'Unfinished courses · Show all' : 'Unfinished courses',
+            active: filtered,
+            action: () => setState(() => filtered = !filtered),
+          ),
+          Expanded(
+            child: filtered && matching.isEmpty
+                ? Center(
+                    child: TextButton(
+                      onPressed: () => setState(() => filtered = false),
+                      child: Text(
+                        Localizations.localeOf(context).languageCode == 'fa'
+                            ? 'موردی پیدا نشد · نمایش همه'
+                            : 'No matches · Show all',
                       ),
-                      child: const Icon(
-                        Icons.medication_liquid_rounded,
-                        size: 48,
-                        color: Color(0xFF0EA5E9),
-                      ),
                     ),
-                    const SizedBox(height: 18),
-                    Text(l10n.noMedications),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.recordingOnly,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 18),
-                    FilledButton.icon(
-                      onPressed: () => showMedicationForm(context, ref),
-                      icon: const Icon(Icons.add_rounded),
-                      label: Text(l10n.addMedicine),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-              itemCount: plans.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final plan = plans[index];
-                final finished = plan.isCourseFinished();
-                return Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 50,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF0EA5E9,
-                                ).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(17),
-                              ),
-                              child: const Icon(
-                                Icons.medication_rounded,
-                                color: Color(0xFF0284C7),
-                              ),
+                  )
+                : plans.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              color: Area.medication
+                                  .ink(context)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(30),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Icon(
+                              Icons.medication_liquid_rounded,
+                              size: 48,
+                              color: Area.medication.ink(context),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(l10n.noMedications),
+                          const SizedBox(height: 8),
+                          Text(
+                            l10n.recordingOnly,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 18),
+                          FilledButton.icon(
+                            onPressed: () => showMedicationForm(context, ref),
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text(l10n.addMedicine),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                    itemCount: plans.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final plan = plans[index];
+                      final finished = plan.isCourseFinished();
+                      return Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
                                 children: [
-                                  Text(
-                                    plan.name,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleMedium,
+                                  Container(
+                                    width: 50,
+                                    height: 50,
+                                    decoration: BoxDecoration(
+                                      color: Area.medication
+                                          .ink(context)
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(17),
+                                    ),
+                                    child: Icon(
+                                      Icons.medication_rounded,
+                                      color: Area.medication.ink(context),
+                                    ),
                                   ),
-                                  Text(
-                                    '${_formLabel(l10n, plan.form)} • ${plan.dosage}',
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          plan.name,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleMedium,
+                                        ),
+                                        Text(
+                                          '${_formLabel(l10n, plan.form)} • ${plan.dosage}',
+                                        ),
+                                        if (plan.therapeuticGroup?.isNotEmpty ??
+                                            false)
+                                          Text(
+                                            plan.therapeuticGroup!,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.bodySmall,
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                  if (plan.therapeuticGroup?.isNotEmpty ??
-                                      false)
-                                    Text(
-                                      plan.therapeuticGroup!,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
+                                  Switch(
+                                    value: plan.active && !finished,
+                                    onChanged: finished
+                                        ? null
+                                        : (_) async {
+                                            final updated = ref
+                                                .read(
+                                                  medicationProvider.notifier,
+                                                )
+                                                .toggleActive(plan.id);
+                                            if (updated != null &&
+                                                updated.active) {
+                                              await _scheduleMedication(
+                                                updated,
+                                                l10n,
+                                              );
+                                            }
+                                          },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  Chip(
+                                    avatar: const Icon(
+                                      Icons.schedule_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      localizeDigits(plan.time, locale),
+                                    ),
+                                  ),
+                                  Chip(
+                                    avatar: const Icon(
+                                      Icons.timelapse_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      _courseLabel(l10n, plan, locale),
+                                    ),
+                                  ),
+                                  if (plan.stock != null)
+                                    Chip(
+                                      avatar: const Icon(
+                                        Icons.inventory_2_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        '${l10n.stock}: ${localizeDigits(plan.stock!.toStringAsFixed(plan.stock! % 1 == 0 ? 0 : 1), locale)}',
+                                      ),
+                                    ),
+                                  if (finished)
+                                    Chip(
+                                      avatar: const Icon(
+                                        Icons.flag_circle_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(l10n.medicationFinished),
                                     ),
                                 ],
                               ),
-                            ),
-                            Switch(
-                              value: plan.active && !finished,
-                              onChanged: finished
-                                  ? null
-                                  : (_) async {
-                                      final updated = ref
-                                          .read(medicationProvider.notifier)
-                                          .toggleActive(plan.id);
-                                      if (updated != null && updated.active) {
-                                        await _scheduleMedication(
-                                          updated,
-                                          l10n,
-                                        );
-                                      }
-                                    },
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            Chip(
-                              avatar: const Icon(
-                                Icons.schedule_rounded,
-                                size: 18,
-                              ),
-                              label: Text(localizeDigits(plan.time, locale)),
-                            ),
-                            Chip(
-                              avatar: const Icon(
-                                Icons.timelapse_rounded,
-                                size: 18,
-                              ),
-                              label: Text(_courseLabel(l10n, plan, locale)),
-                            ),
-                            if (plan.stock != null)
-                              Chip(
-                                avatar: const Icon(
-                                  Icons.inventory_2_outlined,
-                                  size: 18,
+                              if (plan.reasonForUse?.isNotEmpty ?? false) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  '${l10n.reasonForUse}: ${plan.reasonForUse}',
                                 ),
-                                label: Text(
-                                  '${l10n.stock}: ${localizeDigits(plan.stock!.toStringAsFixed(plan.stock! % 1 == 0 ? 0 : 1), locale)}',
+                              ],
+                              if (plan.instructions?.isNotEmpty ?? false) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  plan.instructions!,
+                                  style: Theme.of(context).textTheme.bodySmall,
                                 ),
-                              ),
-                            if (finished)
-                              Chip(
-                                avatar: const Icon(
-                                  Icons.flag_circle_rounded,
-                                  size: 18,
-                                ),
-                                label: Text(l10n.medicationFinished),
-                              ),
-                          ],
-                        ),
-                        if (plan.reasonForUse?.isNotEmpty ?? false) ...[
-                          const SizedBox(height: 10),
-                          Text('${l10n.reasonForUse}: ${plan.reasonForUse}'),
-                        ],
-                        if (plan.instructions?.isNotEmpty ?? false) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            plan.instructions!,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.tonalIcon(
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        MedicationHistoryScreen(plan: plan),
+                              ],
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton.tonalIcon(
+                                      onPressed: () =>
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  MedicationHistoryScreen(
+                                                    plan: plan,
+                                                  ),
+                                            ),
+                                          ),
+                                      icon: const Icon(Icons.check_rounded),
+                                      label: Text(
+                                        locale.languageCode == 'fa'
+                                            ? 'ثبت و سابقه مصرف'
+                                            : 'Record / dose history',
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                icon: const Icon(Icons.check_rounded),
-                                label: Text(
-                                  locale.languageCode == 'fa'
-                                      ? 'ثبت و سابقه مصرف'
-                                      : 'Record / dose history',
-                                ),
+                                  IconButton(
+                                    tooltip: l10n.delete,
+                                    onPressed: () => ref
+                                        .read(medicationProvider.notifier)
+                                        .delete(plan.id),
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            IconButton(
-                              tooltip: l10n.delete,
-                              onPressed: () => ref
-                                  .read(medicationProvider.notifier)
-                                  .delete(plan.id),
-                              icon: const Icon(Icons.delete_outline_rounded),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.small(
         onPressed: () => showMedicationForm(context, ref),
         child: const Icon(Icons.add_rounded),

@@ -660,11 +660,13 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
   Future<bool> restoreLatestFromConnection(
     String id, {
     required ConfirmRestore confirm,
-  }) => _exclusive(() => _restoreLatestFromConnection(id, confirm));
+    ChooseGroups? choose,
+  }) => _exclusive(() => _restoreLatestFromConnection(id, confirm, choose));
 
   Future<bool> _restoreLatestFromConnection(
     String id,
     ConfirmRestore confirm,
+    ChooseGroups? choose,
   ) async {
     final profile = state.connectionById(id);
     if (profile == null || !supportsAutomaticBackup(profile.kind)) return false;
@@ -686,6 +688,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       }
       await _backupService.restoreEncryptedBackup(
         object.bytes,
+        choose: choose,
         confirm: confirm,
       );
       _onDataChanged?.call();
@@ -791,31 +794,56 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     }
   }
 
-  Future<bool> importEncryptedBackup({required ConfirmRestore confirm}) =>
-      _exclusive(() => _importEncryptedBackup(confirm));
+  Future<List<HistoryEntry>> history() => _exclusive(_backupService.history);
+  Future<void> saveVersion() => _exclusive(() async {
+    state = state.copyWith(
+      busyConnectionId: 'local-history',
+      clearActionMessage: true,
+    );
+    try {
+      await _backupService.saveVersion();
+    } finally {
+      state = state.copyWith(clearBusyConnection: true);
+    }
+  });
 
-  Future<bool> _importEncryptedBackup(ConfirmRestore confirm) async {
+  Future<bool> importEncryptedBackup({
+    required ConfirmRestore confirm,
+    ChooseGroups? choose,
+    int? versionId,
+  }) => _exclusive(() => _importEncryptedBackup(confirm, choose, versionId));
+
+  Future<bool> _importEncryptedBackup(
+    ConfirmRestore confirm,
+    ChooseGroups? choose,
+    int? versionId,
+  ) async {
     state = state.copyWith(
       busyConnectionId: 'manual-file',
       clearActionMessage: true,
     );
     try {
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: const <String>['rahabackup'],
-      );
-      if (file == null) {
-        state = state.copyWith(
-          clearBusyConnection: true,
-          lastActionMessage: 'restore_cancelled',
+      if (versionId != null) {
+        await _backupService.restoreEncryptedBackup(
+          await _backupService.versionBytes(versionId),
+          confirm: confirm,
+          choose: choose,
         );
-        return false;
+      } else {
+        final file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const ['rahabackup'],
+        );
+        if (file == null) throw const RestoreCancelled();
+        if (await file.length() > LocalBackupService.maxBackupBytes) {
+          throw const FormatException('Backup exceeds the supported size.');
+        }
+        await _backupService.restoreEncryptedBackup(
+          await file.readAsBytes(),
+          confirm: confirm,
+          choose: choose,
+        );
       }
-      if (await file.length() > LocalBackupService.maxBackupBytes) {
-        throw const FormatException('Backup exceeds the supported size.');
-      }
-      final bytes = await file.readAsBytes();
-      await _backupService.restoreEncryptedBackup(bytes, confirm: confirm);
       _onDataChanged?.call();
       await _refreshSyncMetrics();
       state = state.copyWith(

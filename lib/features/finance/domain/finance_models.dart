@@ -1,6 +1,5 @@
 // Public parameter names remain stable for callers and stored-model compatibility.
 // ignore_for_file: prefer_initializing_formals
-import 'dart:collection';
 import '../../../core/domain/money.dart';
 
 import '../../../core/notifications/reminder_models.dart';
@@ -228,12 +227,14 @@ class FinanceState {
       .fold(BigInt.zero, (sum, e) => sum + BigInt.from(e.amountMinor));
 
   BigInt get incomeMinor => _sum(
-    (e) => e.type == FinanceTransactionType.income ||
+    (e) =>
+        e.type == FinanceTransactionType.income ||
         (e.type == FinanceTransactionType.receivable && e.paid),
   );
 
   BigInt get expenseMinor => _sum(
-    (e) => e.type == FinanceTransactionType.expense ||
+    (e) =>
+        e.type == FinanceTransactionType.expense ||
         ((e.type == FinanceTransactionType.bill ||
                 e.type == FinanceTransactionType.debt) &&
             e.paid),
@@ -243,52 +244,66 @@ class FinanceState {
   double get expense => expenseMinor.toDouble() / 100;
   Set<String> get currencies => accounts.map((e) => e.currencyCode).toSet();
 
-  BigInt exactAccountBalanceMinor(String id) {
-    final account = accounts.where((e) => e.id == id).firstOrNull;
-    var balance = BigInt.from(account?.openingBalanceMinor ?? 0);
+  Map<String, BigInt> balancesByAccount() {
+    final totals = {
+      for (final a in accounts) a.id: BigInt.from(a.openingBalanceMinor),
+    };
+    void add(String id, BigInt n) {
+      totals[id] = (totals[id] ?? BigInt.zero) + n;
+    }
+
     for (final e in transactions) {
-      final amount = BigInt.from(e.amountMinor);
+      final n = BigInt.from(e.amountMinor);
       if ((e.type == FinanceTransactionType.transfer ||
               e.type == FinanceTransactionType.saving) &&
           e.toAccountId != null) {
-        if (e.accountId == id) balance -= amount;
-        if (e.toAccountId == id) balance += amount;
-      } else if (e.accountId == id) {
-        if (e.type == FinanceTransactionType.income ||
-            (e.type == FinanceTransactionType.receivable && e.paid)) {
-          balance += amount;
-        }
-        if (e.type == FinanceTransactionType.expense ||
-            ((e.type == FinanceTransactionType.bill ||
-                    e.type == FinanceTransactionType.debt) &&
-                e.paid)) {
-          balance -= amount;
-        }
+        add(e.accountId, -n);
+        add(e.toAccountId!, n);
+      } else if (e.type == FinanceTransactionType.income ||
+          (e.type == FinanceTransactionType.receivable && e.paid)) {
+        add(e.accountId, n);
+      } else if (e.type == FinanceTransactionType.expense ||
+          ((e.type == FinanceTransactionType.bill ||
+                  e.type == FinanceTransactionType.debt) &&
+              e.paid)) {
+        add(e.accountId, -n);
       }
     }
-    return balance;
+    return totals;
   }
 
-  Map<String, BigInt> get exactBalanceByCurrency => {
-    for (final currency in currencies)
-      currency: accounts
-          .where((a) => a.currencyCode == currency)
-          .fold(BigInt.zero, (sum, a) => sum + exactAccountBalanceMinor(a.id)),
-  };
+  BigInt exactAccountBalanceMinor(String id) =>
+      balancesByAccount()[id] ?? BigInt.zero;
+  Map<String, BigInt> currencyTotals(Map<String, BigInt> totals) {
+    final result = <String, BigInt>{};
+    for (final a in accounts) {
+      result[a.currencyCode] =
+          (result[a.currencyCode] ?? BigInt.zero) + totals[a.id]!;
+    }
+    return result;
+  }
+
+  Map<String, BigInt> get exactBalanceByCurrency =>
+      currencyTotals(balancesByAccount());
 
   int _checkedMinor(BigInt value) {
     if (value.abs() > BigInt.from(Money.maxMinorUnits)) {
-      throw StateError('Use the exact balance for totals above the safe integer range');
+      throw StateError(
+        'Use the exact balance for totals above the safe integer range',
+      );
     }
     return value.toInt();
   }
 
-  int accountBalanceMinor(String id) => _checkedMinor(exactAccountBalanceMinor(id));
-  Map<String, int> get balanceByCurrency =>
-      exactBalanceByCurrency.map((key, value) => MapEntry(key, _checkedMinor(value)));
+  int accountBalanceMinor(String id) =>
+      _checkedMinor(exactAccountBalanceMinor(id));
+  Map<String, int> get balanceByCurrency => exactBalanceByCurrency.map(
+    (key, value) => MapEntry(key, _checkedMinor(value)),
+  );
   double get balance => currencies.length > 1
       ? throw StateError('Select a currency before requesting a total balance')
       : exactBalanceByCurrency.values
                 .fold(BigInt.zero, (sum, value) => sum + value)
-                .toDouble() / 100;
+                .toDouble() /
+            100;
 }

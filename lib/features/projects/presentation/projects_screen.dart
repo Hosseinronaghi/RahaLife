@@ -1,3 +1,5 @@
+import '../domain/project.dart';
+import '../../../core/widgets/module_band.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,126 +9,166 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../people/presentation/people_controller.dart';
 import 'projects_controller.dart';
 
-class ProjectsScreen extends ConsumerWidget {
+class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  bool filtered = false;
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final projects = ref.watch(projectsProvider);
+    final allItems = ref.watch(projectsProvider);
+    final matching = allItems
+        .where((item) => item.status == ProjectStatus.active)
+        .toList(growable: false);
+    final projects = filtered ? matching : allItems;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.projects)),
-      body: projects.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.workspaces_outline,
-                      size: 74,
-                      color: Theme.of(context).colorScheme.primary,
+      body: Column(
+        children: [
+          ModuleBand(
+            Area.projects,
+            matching.length,
+            filtered ? 'پروژه‌های فعال · نمایش همه' : 'پروژه‌های فعال',
+            filtered ? 'Active projects · Show all' : 'Active projects',
+            active: filtered,
+            action: () => setState(() => filtered = !filtered),
+          ),
+          Expanded(
+            child: filtered && matching.isEmpty
+                ? Center(
+                    child: TextButton(
+                      onPressed: () => setState(() => filtered = false),
+                      child: Text(
+                        Localizations.localeOf(context).languageCode == 'fa'
+                            ? 'موردی پیدا نشد · نمایش همه'
+                            : 'No matches · Show all',
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(l10n.noProjects),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => showProjectForm(context, ref),
-                      icon: const Icon(Icons.add_rounded),
-                      label: Text(l10n.addProject),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-              itemCount: projects.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final project = projects[index];
-                final progress = project.checklistProgress;
-                return Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => context.push('/projects/${project.id}'),
+                  )
+                : projects.isEmpty
+                ? Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(17),
+                      padding: const EdgeInsets.all(28),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFF0F766E,
-                                  ).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(15),
-                                ),
-                                child: const Icon(
-                                  Icons.workspaces_rounded,
-                                  color: Color(0xFF0F766E),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      project.title,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                    if (project.dueDate != null)
-                                      Text(
-                                        '${l10n.projectDue}: ${compactDualDate(project.dueDate!, Localizations.localeOf(context))}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuButton<String>(
-                                onSelected: (value) {
-                                  if (value == 'delete') {
-                                    ref
-                                        .read(projectsProvider.notifier)
-                                        .delete(project.id);
-                                  }
-                                },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 'delete',
-                                    child: Text(l10n.delete),
-                                  ),
-                                ],
-                              ),
-                            ],
+                          Icon(
+                            Icons.workspaces_outline,
+                            size: 74,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
-                          const SizedBox(height: 14),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(value: progress),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            '${l10n.projectProgress}: ${localizeDigits((progress * 100).round().toString(), Localizations.localeOf(context))}٪',
-                            style: Theme.of(context).textTheme.labelMedium,
+                          const SizedBox(height: 16),
+                          Text(l10n.noProjects),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: () => showProjectForm(context, ref),
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text(l10n.addProject),
                           ),
                         ],
                       ),
                     ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                    itemCount: projects.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final project = projects[index];
+                      final progress = project.checklistProgress;
+                      return Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => context.push('/projects/${project.id}'),
+                          child: Padding(
+                            padding: const EdgeInsets.all(17),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: Area.projects
+                                            .ink(context)
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(15),
+                                      ),
+                                      child: Icon(
+                                        Icons.workspaces_rounded,
+                                        color: Area.projects.ink(context),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            project.title,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.titleMedium,
+                                          ),
+                                          if (project.dueDate != null)
+                                            Text(
+                                              '${l10n.projectDue}: ${compactDualDate(project.dueDate!, Localizations.localeOf(context))}',
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.bodySmall,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuButton<String>(
+                                      onSelected: (value) {
+                                        if (value == 'delete') {
+                                          ref
+                                              .read(projectsProvider.notifier)
+                                              .delete(project.id);
+                                        }
+                                      },
+                                      itemBuilder: (_) => [
+                                        PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text(l10n.delete),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: progress,
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                Text(
+                                  '${l10n.projectProgress}: ${localizeDigits((progress * 100).round().toString(), Localizations.localeOf(context))}٪',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.labelMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.small(
         onPressed: () => showProjectForm(context, ref),
         child: const Icon(Icons.add_rounded),

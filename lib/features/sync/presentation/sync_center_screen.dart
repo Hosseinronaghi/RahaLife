@@ -243,8 +243,8 @@ class SyncCenterScreen extends ConsumerWidget {
             if (plan != null) ...[
               metric('رکوردهای پشتیبان', 'Backup records', plan.total),
               metric(
-                'پیوست‌های ثبت‌شده',
-                'Attachment entries',
+                'پیوست‌های تأییدشده',
+                'Verified attachments',
                 plan.attachments,
               ),
               metric('تغییرات قابل اعمال', 'Expected writes', plan.writes),
@@ -294,9 +294,167 @@ class SyncCenterScreen extends ConsumerWidget {
     return confirmed == true;
   }
 
-  Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
+  Future<Set<String>?> _choose(BuildContext context, Set<String> groups) async {
+    if (!context.mounted) return null;
+    final chosen = {...groups};
+    const names = {
+      'finance': 'امور مالی',
+      'tasks': 'تقویم و کارها',
+      'health': 'سلامت و داروها',
+      'shopping': 'خرید',
+      'projects': 'پروژه‌ها',
+      'files': 'فایل‌ها',
+      'settings': 'تنظیمات',
+      'notes': 'یادداشت‌ها',
+      'people': 'افراد',
+      'bookmarks': 'نشانک‌ها',
+      'entertainment': 'سرگرمی',
+      'other': 'سایر رکوردها',
+    };
+    return showDialog<Set<String>>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, update) => AlertDialog(
+          title: Text(_t(c, 'انتخاب برای بازیابی', 'Select data to restore')),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _t(
+                  c,
+                  'پیوست‌های لازم همراه رکورد انتخابی بازیابی می‌شوند. بخش‌های مرتبط مثل پروژه و افراد را نیز در صورت نیاز انتخاب کنید.',
+                  'Required attachments follow selected records. Select related projects or people if needed.',
+                ),
+              ),
+              CheckboxListTile(
+                value: chosen.length == groups.length,
+                title: Text(_t(c, 'همه', 'All')),
+                onChanged: (v) => update(() {
+                  if (v == true) {
+                    chosen.addAll(groups);
+                  } else {
+                    chosen.clear();
+                  }
+                }),
+              ),
+              for (final g in groups)
+                CheckboxListTile(
+                  value: chosen.contains(g),
+                  title: Text(
+                    _t(c, names[g] ?? g, g[0].toUpperCase() + g.substring(1)),
+                  ),
+                  onChanged: (v) => update(() {
+                    if (v == true) {
+                      chosen.add(g);
+                    } else {
+                      chosen.remove(g);
+                    }
+                  }),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(_t(c, 'انصراف', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: chosen.isEmpty ? null : () => Navigator.pop(c, chosen),
+              child: Text(_t(c, 'پیش‌نمایش', 'Preview')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _history(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(syncSettingsProvider.notifier);
+    final locale = Localizations.localeOf(context);
+    try {
+      final versions = await notifier.history();
+      if (!context.mounted) return;
+      final id = await showDialog<int>(
+        context: context,
+        builder: (c) => AlertDialog(
+          scrollable: true,
+          title: Text(_t(c, 'نسخه‌های این دستگاه', 'On-device versions')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _t(
+                  c,
+                  'سه نسخهٔ آخر را رمزگذاری و روی همین دستگاه نگه می‌داریم. ذخیرهٔ چهارمین نسخه، قدیمی‌ترین را حذف می‌کند. برای تعویض گوشی، فایل و کلید بازیابی را جداگانه نگه دارید.',
+                  'Keeps the last three encrypted snapshots here. Saving a fourth removes the oldest. Export a file and keep your recovery key separately before switching devices.',
+                ),
+              ),
+              for (final v in versions)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.restore),
+                  title: Text(primaryDateLabel(v.date, locale)),
+                  subtitle: Text(
+                    '${localizedTime(v.date, locale)} · ${localizedNumber((v.size / 1024).ceil(), locale)} KB',
+                  ),
+                  onTap: () => Navigator.pop(c, v.id),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(_t(c, 'بستن', 'Close')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, 0),
+              child: Text(_t(c, 'ذخیره نسخه جدید', 'Save snapshot')),
+            ),
+          ],
+        ),
+      );
+      if (id == null || !context.mounted) return;
+      if (id != 0) {
+        await _importBackup(context, ref, id);
+        return;
+      }
+      await notifier.saveVersion();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _t(
+                context,
+                'نسخهٔ رمزگذاری‌شده ذخیره شد',
+                'Encrypted snapshot saved',
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${_t(context, 'خطای نسخهٔ محلی', 'Snapshot error')} • $e',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _importBackup(
+    BuildContext context,
+    WidgetRef ref, [
+    int? versionId,
+  ]) async {
     final notifier = ref.read(syncSettingsProvider.notifier);
     final ok = await notifier.importEncryptedBackup(
+      versionId: versionId,
+      choose: (groups) => _choose(context, groups),
       confirm: (preview) => _confirmRestore(context, preview),
     );
     if (!context.mounted ||
@@ -684,6 +842,13 @@ class SyncCenterScreen extends ConsumerWidget {
                       ),
                     ),
                     OutlinedButton.icon(
+                      onPressed: busy ? null : () => _history(context, ref),
+                      icon: const Icon(Icons.history),
+                      label: Text(
+                        _t(context, 'تاریخچهٔ محلی', 'Local history'),
+                      ),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: busy
                           ? null
                           : () => _importBackup(context, ref),
@@ -840,6 +1005,13 @@ class SyncCenterScreen extends ConsumerWidget {
                           : () => _exportBackup(context, ref),
                       icon: const Icon(Icons.save_alt_rounded),
                       label: Text(_t(context, 'ساخت پشتیبان', 'Create backup')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () => _history(context, ref),
+                      icon: const Icon(Icons.history),
+                      label: Text(
+                        _t(context, 'تاریخچهٔ محلی', 'Local history'),
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: busy
@@ -1102,6 +1274,7 @@ class SyncCenterScreen extends ConsumerWidget {
                       onRestore: () async {
                         final ok = await notifier.restoreLatestFromConnection(
                           connection.id,
+                          choose: (groups) => _choose(context, groups),
                           confirm: (preview) => _confirmRestore(
                             context,
                             preview,

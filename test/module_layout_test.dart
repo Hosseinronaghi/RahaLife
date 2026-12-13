@@ -1,0 +1,147 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:raha_life/app/theme.dart';
+import 'package:raha_life/core/settings/app_settings.dart';
+import 'package:raha_life/core/notifications/agenda.dart';
+import 'package:raha_life/l10n/generated/app_localizations.dart';
+
+import 'package:raha_life/features/finance/presentation/finance_screen.dart';
+import 'package:raha_life/features/finance/presentation/finance_controller.dart';
+import 'package:raha_life/features/projects/presentation/projects_screen.dart';
+import 'package:raha_life/features/projects/presentation/projects_controller.dart';
+import 'package:raha_life/features/notes/presentation/notes_screen.dart';
+import 'package:raha_life/features/notes/presentation/notes_controller.dart';
+import 'package:raha_life/features/medication/presentation/medication_screen.dart';
+import 'package:raha_life/features/medication/presentation/medication_controller.dart';
+import 'package:raha_life/features/calendar/presentation/calendar_screen.dart';
+import 'package:raha_life/features/finance/domain/finance_models.dart';
+import 'package:raha_life/features/medication/domain/medication_plan.dart';
+import 'package:raha_life/features/home/presentation/home_controller.dart';
+import 'package:raha_life/core/widgets/module_band.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  for (final dark in [false, true]) {
+    for (final page in const [
+      CalendarScreen(),
+      NotesScreen(),
+      ProjectsScreen(),
+      MedicationScreen(),
+      FinanceScreen(),
+    ]) {
+      testWidgets('${page.runtimeType} large text, dark=$dark', (tester) async {
+        await tester.runAsync(() async {
+          final loader = FontLoader('Vazirmatn')
+            ..addFont(rootBundle.load('assets/fonts/Vazirmatn.ttf'));
+          await loader.load();
+          final icons = FontLoader('MaterialIcons')
+            ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+          await icons.load();
+        });
+        SharedPreferences.setMockInitialValues({});
+        tester.view.physicalSize = const Size(360, 850);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const locale = Locale('fa');
+        const capture = bool.fromEnvironment('CAPTURE_MODULES');
+        final boundary = GlobalKey();
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: boundary,
+            child: ProviderScope(
+              overrides: [
+                effectiveHomeEntriesProvider.overrideWith((ref) => []),
+                agendaProvider.overrideWith((ref) => Stream.value([])),
+                notesProvider.overrideWith(
+                  (ref) => NotesNotifier(persistenceEnabled: false)
+                    ..save(
+                      title: 'برنامه هفته',
+                      deltaJson: '[]',
+                      plainText: 'مرور جلسه و کارهای امروز',
+                    ),
+                ),
+                projectsProvider.overrideWith(
+                  (ref) =>
+                      ProjectsNotifier(persistenceEnabled: false)
+                        ..add(title: 'برنامه‌ریزی سفر'),
+                ),
+                medicationProvider.overrideWith(
+                  (ref) => MedicationNotifier(persistenceEnabled: false)
+                    ..add(
+                      name: 'نمونه آزمایشی',
+                      form: MedicationForm.tablet,
+                      dosage: 'نمونه',
+                      time: '10:00',
+                    ),
+                ),
+                financeProvider.overrideWith(
+                  (ref) => FinanceNotifier(persistenceEnabled: false)
+                    ..addAccount('حساب آزمایشی', id: 'a')
+                    ..addTransaction(
+                      type: FinanceTransactionType.expense,
+                      amount: 125000,
+                      dateTime: DateTime.now(),
+                      accountId: 'a',
+                    ),
+                ),
+              ],
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                locale: locale,
+                theme: (dark ? buildDarkTheme : buildLightTheme)(
+                  locale: locale,
+                  accent: AccentChoice.sage,
+                ),
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                builder: (c, w) => MediaQuery(
+                  data: MediaQuery.of(c).copyWith(
+                    textScaler: const TextScaler.linear(capture ? 1 : 1.4),
+                  ),
+                  child: w!,
+                ),
+                home: page,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ModuleBand), findsOneWidget);
+        if (capture) {
+          await tester.runAsync(() async {
+            final image =
+                await (boundary.currentContext!.findRenderObject()!
+                        as RenderRepaintBoundary)
+                    .toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            await File(
+              'build/${page.runtimeType}-$dark.png',
+            ).writeAsBytes(bytes!.buffer.asUint8List());
+            image.dispose();
+          });
+        }
+        if (page is! FinanceScreen) {
+          await tester.tap(find.byType(ModuleBand));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
+}

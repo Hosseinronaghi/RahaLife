@@ -1,3 +1,4 @@
+import '../../../core/widgets/module_band.dart';
 import '../../../core/domain/money.dart';
 import '../../../core/widgets/retained_popup.dart';
 import '../../workspace/record_editor.dart';
@@ -31,6 +32,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final transactions = filter == null
         ? state.transactions
         : state.transactions.where((item) => item.type == filter).toList();
+    final balances = state.balancesByAccount();
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.finance),
@@ -52,147 +54,170 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        children: [
-          if (state.currencies.length <= 1) _Summary(state: state),
-          for (final entry in state.exactBalanceByCurrency.entries)
-            ListTile(
-              title: Text(financeCurrencyLabel(context, entry.key)),
-              trailing: Text(
-                localizedMoneyMinor(
-                  entry.value,
-                  Localizations.localeOf(context),
-                ),
-              ),
-            ),
-          for (final account in state.accounts)
-            Card(
-              margin: const EdgeInsets.only(top: 8),
-              child: ListTile(
-                leading: const Icon(Icons.account_balance_wallet_outlined),
-                title: Text(
-                  account.name == 'Cash'
-                      ? tr(context, 'پول نقد', 'Cash')
-                      : account.name,
-                ),
-                subtitle: Text(
-                  '${financeCurrencyLabel(context, account.currencyCode)} · ${financeAccountKindLabel(context, account.kind)}${account.archived ? ' · ${tr(context, 'بایگانی', 'Archived')}' : ''}',
-                ),
-                trailing: Text(
-                  localizedMoneyMinor(
-                    state.exactAccountBalanceMinor(account.id),
-                    Localizations.localeOf(context),
-                  ),
-                ),
-                onTap: () => showAccountForm(context, ref, account: account),
-              ),
-            ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            sliver: SliverList.list(
               children: [
-                ChoiceChip(
-                  label: Text(l10n.all),
-                  selected: filter == null,
-                  onSelected: (_) => setState(() => filter = null),
+                ModuleBand(
+                  Area.finance,
+                  transactions.length,
+                  'تراکنش‌های انتخاب‌شده',
+                  'Matching transactions',
                 ),
-                const SizedBox(width: 8),
-                for (final type in FinanceTransactionType.values) ...[
-                  ChoiceChip(
-                    label: Text(_typeLabel(l10n, type)),
-                    selected: filter == type,
-                    onSelected: (_) => setState(() => filter = type),
+
+                if (state.currencies.length <= 1) _Summary(state: state),
+                for (final entry in state.currencyTotals(balances).entries)
+                  ListTile(
+                    title: Text(financeCurrencyLabel(context, entry.key)),
+                    trailing: Text(
+                      localizedMoneyMinor(
+                        entry.value,
+                        Localizations.localeOf(context),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                ],
+                for (final account in state.accounts)
+                  Card(
+                    margin: const EdgeInsets.only(top: 8),
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                      ),
+                      title: Text(
+                        account.name == 'Cash'
+                            ? tr(context, 'پول نقد', 'Cash')
+                            : account.name,
+                      ),
+                      subtitle: Text(
+                        '${financeCurrencyLabel(context, account.currencyCode)} · ${financeAccountKindLabel(context, account.kind)}${account.archived ? ' · ${tr(context, 'بایگانی', 'Archived')}' : ''}',
+                      ),
+                      trailing: Text(
+                        localizedMoneyMinor(
+                          balances[account.id]!,
+                          Localizations.localeOf(context),
+                        ),
+                      ),
+                      onTap: () =>
+                          showAccountForm(context, ref, account: account),
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 42,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      ChoiceChip(
+                        label: Text(l10n.all),
+                        selected: filter == null,
+                        onSelected: (_) => setState(() => filter = null),
+                      ),
+                      const SizedBox(width: 8),
+                      for (final type in FinanceTransactionType.values) ...[
+                        ChoiceChip(
+                          label: Text(_typeLabel(l10n, type)),
+                          selected: filter == type,
+                          onSelected: (_) => setState(() => filter = type),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (transactions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(30),
+                    child: Center(child: Text(l10n.noTransactions)),
+                  ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          if (transactions.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(30),
-              child: Center(child: Text(l10n.noTransactions)),
-            )
-          else
-            ...transactions.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: ListTile(
-                    leading: CircleAvatar(child: Icon(_typeIcon(item.type))),
-                    title: Text(
-                      item.isBill && item.billType != null
-                          ? _billTypeLabel(l10n, item.billType!)
-                          : _typeLabel(l10n, item.type),
-                    ),
-                    subtitle: Text(
-                      [
-                        if (item.category?.isNotEmpty ?? false)
-                          financeCategoryLabel(l10n, item.category!),
-                        compactDualDate(
-                          item.dueDate ?? item.dateTime,
-                          Localizations.localeOf(context),
-                        ),
-                        if (item.isBill ||
-                            item.type == FinanceTransactionType.debt ||
-                            item.type == FinanceTransactionType.receivable)
-                          item.paid ? l10n.paid : l10n.unpaid,
-                      ].join(' • '),
-                    ),
-                    trailing: SizedBox(
-                      width:
-                          (item.isBill ||
-                              item.type == FinanceTransactionType.debt ||
-                              item.type == FinanceTransactionType.receivable)
-                          ? 148
-                          : 112,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+            sliver: SliverList.builder(
+              itemCount: transactions.length,
+              itemBuilder: (context, index) {
+                final item = transactions[index];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                    child: ListTile(
+                      leading: CircleAvatar(child: Icon(_typeIcon(item.type))),
+                      title: Text(
+                        item.isBill && item.billType != null
+                            ? _billTypeLabel(l10n, item.billType!)
+                            : _typeLabel(l10n, item.type),
+                      ),
+                      subtitle: Text(
+                        [
+                          if (item.category?.isNotEmpty ?? false)
+                            financeCategoryLabel(l10n, item.category!),
+                          compactDualDate(
+                            item.dueDate ?? item.dateTime,
+                            Localizations.localeOf(context),
+                          ),
                           if (item.isBill ||
                               item.type == FinanceTransactionType.debt ||
                               item.type == FinanceTransactionType.receivable)
-                            IconButton(
-                              tooltip: item.paid
-                                  ? l10n.markUnpaid
-                                  : l10n.markPaid,
-                              onPressed: () => ref
-                                  .read(financeProvider.notifier)
-                                  .toggleBillPaid(item.id),
-                              icon: Icon(
-                                item.paid
-                                    ? Icons.check_circle_rounded
-                                    : Icons.payments_outlined,
-                              ),
-                            ),
-                          Flexible(
-                            child: Text(
-                              localizedMoneyMinor(
-                                BigInt.from(item.amountMinor),
-                                Localizations.localeOf(context),
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                        ],
+                            item.paid ? l10n.paid : l10n.unpaid,
+                        ].join(' • '),
                       ),
+                      trailing: SizedBox(
+                        width:
+                            (item.isBill ||
+                                item.type == FinanceTransactionType.debt ||
+                                item.type == FinanceTransactionType.receivable)
+                            ? 148
+                            : 112,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (item.isBill ||
+                                item.type == FinanceTransactionType.debt ||
+                                item.type == FinanceTransactionType.receivable)
+                              IconButton(
+                                tooltip: item.paid
+                                    ? l10n.markUnpaid
+                                    : l10n.markPaid,
+                                onPressed: () => ref
+                                    .read(financeProvider.notifier)
+                                    .toggleBillPaid(item.id),
+                                icon: Icon(
+                                  item.paid
+                                      ? Icons.check_circle_rounded
+                                      : Icons.payments_outlined,
+                                ),
+                              ),
+                            Flexible(
+                              child: Text(
+                                localizedMoneyMinor(
+                                  BigInt.from(item.amountMinor),
+                                  Localizations.localeOf(context),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      onLongPress: () => recordActions(
+                        context,
+                        ref,
+                        'finance_transaction',
+                        item.toJson(),
+                      ),
+                      onTap: () =>
+                          showFinanceForm(context, ref, existing: item),
                     ),
-                    onLongPress: () => recordActions(
-                      context,
-                      ref,
-                      'finance_transaction',
-                      item.toJson(),
-                    ),
-                    onTap: () => showFinanceForm(context, ref, existing: item),
                   ),
-                ),
-              ),
+                );
+              },
             ),
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -236,37 +261,47 @@ class _Summary extends StatelessWidget {
                   final selected = state.accounts
                       .where((a) => a.currencyCode == currency)
                       .toList();
+                  final ids = selected.map((a) => a.id).toSet();
                   final subset = FinanceState(
                     accounts: selected,
                     transactions: state.transactions
-                        .where((t) => selected.any((a) => a.id == t.accountId))
+                        .where((t) => ids.contains(t.accountId))
                         .toList(),
                   );
-                  return Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children:
-                        [
-                              _Amount(
-                                label: l10n.balance,
-                                value: subset.exactBalanceByCurrency[currency] ?? BigInt.zero,
-                                icon: Icons.account_balance_wallet_rounded,
-                              ),
-                              _Amount(
-                                label: l10n.income,
-                                value: subset.incomeMinor,
-                                icon: Icons.trending_up_rounded,
-                              ),
-                              _Amount(
-                                label: l10n.expense,
-                                value: subset.expenseMinor,
-                                icon: Icons.trending_down_rounded,
-                              ),
-                            ]
-                            .map(
-                              (widget) => SizedBox(width: 144, child: widget),
-                            )
-                            .toList(),
+                  return LayoutBuilder(
+                    builder: (context, box) => Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children:
+                          [
+                                _Amount(
+                                  label: l10n.balance,
+                                  value:
+                                      subset.exactBalanceByCurrency[currency] ??
+                                      BigInt.zero,
+                                  icon: Icons.account_balance_wallet_rounded,
+                                ),
+                                _Amount(
+                                  label: l10n.income,
+                                  value: subset.incomeMinor,
+                                  icon: Icons.trending_up_rounded,
+                                ),
+                                _Amount(
+                                  label: l10n.expense,
+                                  value: subset.expenseMinor,
+                                  icon: Icons.trending_down_rounded,
+                                ),
+                              ]
+                              .map(
+                                (widget) => SizedBox(
+                                  width: box.maxWidth >= 540
+                                      ? (box.maxWidth - 24) / 3
+                                      : box.maxWidth,
+                                  child: widget,
+                                ),
+                              )
+                              .toList(),
+                    ),
                   );
                 },
               ),
@@ -297,18 +332,24 @@ class _Amount extends StatelessWidget {
     ),
     child: Row(
       children: [
-        Icon(icon),
-        const SizedBox(width: 10),
+        Icon(
+          icon,
+          color: icon == Icons.trending_up_rounded
+              ? Area.finance.ink(context)
+              : icon == Icons.trending_down_rounded
+              ? Area.notes.ink(context)
+              : Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
               Text(label),
               Text(
-                localizedMoneyMinor(
-                  value,
-                  Localizations.localeOf(context),
-                ),
+                localizedMoneyMinor(value, Localizations.localeOf(context)),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ],
@@ -453,8 +494,13 @@ Future<void> showFinanceForm(
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: '${l10n.amount} (${financeCurrencyLabel(context, accounts.where((a) => a.id == accountId).firstOrNull?.currencyCode ?? accounts.firstOrNull?.currencyCode ?? 'IRT')})',
-                      helperText: tr(context, 'نمونه: ۱٬۲۳۴٫۵۰', 'Example: 1,234.50'),
+                      labelText:
+                          '${l10n.amount} (${financeCurrencyLabel(context, accounts.where((a) => a.id == accountId).firstOrNull?.currencyCode ?? accounts.firstOrNull?.currencyCode ?? 'IRT')})',
+                      helperText: tr(
+                        context,
+                        'نمونه: ۱٬۲۳۴٫۵۰',
+                        'Example: 1,234.50',
+                      ),
                     ),
                     validator: (value) {
                       try {

@@ -26,15 +26,28 @@ class LogicalDriftSnapshotService {
   static const _uuid = Uuid();
 
   Future<List<Map<String, Object?>>> exportEntities() async {
-    final rows =
-        await (db.select(db.entityDocuments)..orderBy([
-              (row) => OrderingTerm.asc(row.entityType),
-              (row) => OrderingTerm.asc(row.id),
-            ]))
-            .get();
-    return rows
-        .map(
-          (row) => <String, Object?>{
+    return db.transaction(() async {
+      final result = <Map<String, Object?>>[];
+      String? lastType, lastId;
+      while (true) {
+        final query = db.select(db.entityDocuments)
+          ..orderBy([
+            (row) => OrderingTerm.asc(row.entityType),
+            (row) => OrderingTerm.asc(row.id),
+          ])
+          ..limit(200);
+        if (lastType != null) {
+          final type = lastType;
+          query.where(
+            (row) =>
+                row.entityType.isBiggerThanValue(type) |
+                (row.entityType.equals(type) &
+                    row.id.isBiggerThanValue(lastId!)),
+          );
+        }
+        final rows = await query.get();
+        for (final row in rows) {
+          result.add({
             'id': row.id,
             'entityType': row.entityType,
             'payload': jsonDecode(row.payloadJson),
@@ -44,9 +57,14 @@ class LogicalDriftSnapshotService {
             'deletedAtUtc': row.deletedAt?.toUtc().toIso8601String(),
             'createdAtUtc': row.createdAt.toUtc().toIso8601String(),
             'updatedAtUtc': row.updatedAt.toUtc().toIso8601String(),
-          },
-        )
-        .toList(growable: false);
+          });
+        }
+        if (rows.length < 200) break;
+        lastType = rows.last.entityType;
+        lastId = rows.last.id;
+      }
+      return result;
+    });
   }
 
   Future<MergePlan> previewEntities(Object? rows) =>
@@ -69,124 +87,137 @@ class LogicalDriftSnapshotService {
     final seen = <String>{};
     var merged = 0, conflicts = 0, deletions = 0, attachments = 0;
     await db.transaction(() async {
-      for (final raw in rawEntities) {
-        final map = Map<String, Object?>.from(raw as Map);
-        final id = map['id']?.toString() ?? '',
-            type = map['entityType']?.toString() ?? '',
-            device = map['deviceId']?.toString() ?? '';
-        final version = map.containsKey('version') ? map['version'] : 1;
-        if (version is! int || version < 1) {
-          throw const FormatException('Invalid backup revision.');
-        }
-        final updated = _date(map['updatedAtUtc']),
-            created = _date(map['createdAtUtc']),
-            deleted = _nullableDate(map['deletedAtUtc']);
-        if (id.isEmpty ||
-            type.isEmpty ||
-            device.isEmpty ||
-            updated == null ||
-            created == null ||
-            map['payload'] is! Map ||
-            !seen.add('$type:$id')) {
-          throw const FormatException(
-            'Invalid or duplicate backup record; restore rolled back.',
-          );
-        }
-        final payload = Map<String, Object?>.from(map['payload'] as Map);
-        if (payload['id'] != id) {
-          throw const FormatException('Backup payload identifier mismatch');
-        }
-        final rawClock = map['clock'];
-        if (rawClock != null &&
-            (rawClock is! Map ||
-                rawClock.values.any((v) => v is! int || v < 0))) {
-          throw const FormatException('Invalid backup clock');
-        }
-        final clock = rawClock is Map && rawClock.isNotEmpty
-            ? Map<String, int>.from(rawClock)
-            : <String, int>{device: version};
-        if (type == 'attachment_blob' && deleted == null) attachments++;
-        final existing =
-            await (db.select(db.entityDocuments)
-                  ..where((r) => r.entityType.equals(type) & r.id.equals(id)))
-                .getSingleOrNull();
-        if (existing != null) {
-          final order = compareClocks(
-            decodeClock(
-              existing.clockJson,
-              existing.deviceId,
-              existing.version,
-            ),
-            clock,
-          );
-          if (order == ClockOrder.concurrent ||
-              (order == ClockOrder.equal &&
-                  (canonicalJson(payload) !=
-                          canonicalJson(jsonDecode(existing.payloadJson)) ||
-                      (deleted != null) != (existing.deletedAt != null)))) {
-            conflicts++;
-            if (preview) continue;
-            final store = DriftSyncStore(providerId: 'restore', database: db);
-            await store.saveConflicts([
-              SyncConflict(
-                local: (await store.readCurrent(type, id))!,
-                remote: SyncEnvelope(
+      for (var start = 0; start < rawEntities.length; start += 200) {
+        final batch = rawEntities.sublist(
+          start,
+          (start + 200).clamp(0, rawEntities.length),
+        );
+        final ids = batch.map((r) => r['id'].toString()).toSet();
+        final types = batch.map((r) => r['entityType'].toString()).toSet();
+        final current = await (db.select(
+          db.entityDocuments,
+        )..where((r) => r.id.isIn(ids) & r.entityType.isIn(types))).get();
+        final index = {
+          for (final row in current) (row.entityType, row.id): row,
+        };
+        for (final raw in batch) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final id = map['id']?.toString() ?? '',
+              type = map['entityType']?.toString() ?? '',
+              device = map['deviceId']?.toString() ?? '';
+          final version = map.containsKey('version') ? map['version'] : 1;
+          if (version is! int || version < 1) {
+            throw const FormatException('Invalid backup revision.');
+          }
+          final updated = _date(map['updatedAtUtc']),
+              created = _date(map['createdAtUtc']),
+              deleted = _nullableDate(map['deletedAtUtc']);
+          if (id.isEmpty ||
+              type.isEmpty ||
+              device.isEmpty ||
+              updated == null ||
+              created == null ||
+              map['payload'] is! Map ||
+              !seen.add('$type:$id')) {
+            throw const FormatException(
+              'Invalid or duplicate backup record; restore rolled back.',
+            );
+          }
+          final payload = Map<String, Object?>.from(map['payload'] as Map);
+          if (payload['id'] != id) {
+            throw const FormatException('Backup payload identifier mismatch');
+          }
+          final rawClock = map['clock'];
+          if (rawClock != null &&
+              (rawClock is! Map ||
+                  rawClock.values.any((v) => v is! int || v < 0))) {
+            throw const FormatException('Invalid backup clock');
+          }
+          final clock = rawClock is Map && rawClock.isNotEmpty
+              ? Map<String, int>.from(rawClock)
+              : <String, int>{device: version};
+          if (type == 'attachment_blob' && deleted == null) attachments++;
+          final existing = index[(type, id)];
+          if (existing != null) {
+            final order = compareClocks(
+              decodeClock(
+                existing.clockJson,
+                existing.deviceId,
+                existing.version,
+              ),
+              clock,
+            );
+            if (order == ClockOrder.concurrent ||
+                (order == ClockOrder.equal &&
+                    (canonicalJson(payload) !=
+                            canonicalJson(jsonDecode(existing.payloadJson)) ||
+                        (deleted != null) != (existing.deletedAt != null)))) {
+              conflicts++;
+              if (preview) continue;
+              final store = DriftSyncStore(providerId: 'restore', database: db);
+              await store.saveConflicts([
+                SyncConflict(
+                  local: (await store.readCurrent(type, id))!,
+                  remote: SyncEnvelope(
+                    entityType: type,
+                    entityId: id,
+                    operation: deleted == null
+                        ? SyncOperation.upsert
+                        : SyncOperation.delete,
+                    version: version,
+                    updatedAtUtc: updated,
+                    deviceId: device,
+                    payload: payload,
+                    clock: clock,
+                    deletedAtUtc: deleted,
+                  ),
+                ),
+              ]);
+            }
+            if (order != ClockOrder.before) continue;
+          }
+          if (existing != null &&
+              existing.deletedAt == null &&
+              deleted != null) {
+            deletions++;
+          }
+          if (preview) {
+            merged++;
+            continue;
+          }
+          final encoded = canonicalJson(payload);
+          await db
+              .into(db.entityDocuments)
+              .insertOnConflictUpdate(
+                EntityDocumentsCompanion.insert(
+                  id: id,
+                  entityType: type,
+                  payloadJson: encoded,
+                  version: Value(version),
+                  clockJson: Value(jsonEncode(clock)),
+                  deviceId: device,
+                  deletedAt: Value(deleted),
+                  createdAt: created,
+                  updatedAt: updated,
+                ),
+              );
+          await db
+              .into(db.syncChanges)
+              .insert(
+                SyncChangesCompanion.insert(
+                  changeId: _uuid.v4(),
                   entityType: type,
                   entityId: id,
-                  operation: deleted == null
-                      ? SyncOperation.upsert
-                      : SyncOperation.delete,
+                  operation: deleted == null ? 'upsert' : 'delete',
+                  payloadJson: encoded,
                   version: version,
-                  updatedAtUtc: updated,
+                  clockJson: Value(jsonEncode(clock)),
                   deviceId: device,
-                  payload: payload,
-                  clock: clock,
-                  deletedAtUtc: deleted,
+                  occurredAt: updated,
                 ),
-              ),
-            ]);
-          }
-          if (order != ClockOrder.before) continue;
-        }
-        if (existing != null && existing.deletedAt == null && deleted != null) {
-          deletions++;
-        }
-        if (preview) {
+              );
           merged++;
-          continue;
         }
-        final encoded = canonicalJson(payload);
-        await db
-            .into(db.entityDocuments)
-            .insertOnConflictUpdate(
-              EntityDocumentsCompanion.insert(
-                id: id,
-                entityType: type,
-                payloadJson: encoded,
-                version: Value(version),
-                clockJson: Value(jsonEncode(clock)),
-                deviceId: device,
-                deletedAt: Value(deleted),
-                createdAt: created,
-                updatedAt: updated,
-              ),
-            );
-        await db
-            .into(db.syncChanges)
-            .insert(
-              SyncChangesCompanion.insert(
-                changeId: _uuid.v4(),
-                entityType: type,
-                entityId: id,
-                operation: deleted == null ? 'upsert' : 'delete',
-                payloadJson: encoded,
-                version: version,
-                clockJson: Value(jsonEncode(clock)),
-                deviceId: device,
-                occurredAt: updated,
-              ),
-            );
-        merged++;
       }
     });
     return (

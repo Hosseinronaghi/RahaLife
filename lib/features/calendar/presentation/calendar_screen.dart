@@ -1,3 +1,4 @@
+import '../../../core/widgets/module_band.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/notifications/agenda.dart';
@@ -105,11 +106,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
     ];
 
+    final today = DateTime.now();
+    final remaining = entries
+        .where((e) => !e.completed && e.occursOn(today))
+        .length;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.calendar)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
         children: [
+          ModuleBand(
+            Area.calendar,
+            remaining,
+            'باقی‌ماندهٔ امروز',
+            'Remaining today',
+            action: () => setState(() {
+              _anchor = _selected = DateTime.now();
+              _view = _CalendarView.day;
+            }),
+          ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SegmentedButton<_CalendarView>(

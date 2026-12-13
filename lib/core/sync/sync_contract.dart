@@ -173,9 +173,20 @@ class RecordSyncEngine implements SyncService {
   Future<SyncResult> sync() async {
     var downloaded = 0, uploaded = 0, conflictCount = 0;
     var cursor = await store.readCursor();
+    final visited = <String?>{cursor};
     var pages = 0;
     while (true) {
       final pulled = await transport.pull(deviceId: deviceId, cursor: cursor);
+      final next = pulled.nextCursor;
+      if ((pulled.hasMore &&
+              (next == null || next.isEmpty || visited.contains(next))) ||
+          (cursor != null &&
+              (next == null ||
+                  next.isEmpty ||
+                  (next != cursor && visited.contains(next))))) {
+        throw StateError('Sync cursor did not advance');
+      }
+      visited.add(next);
       await store.atomic(() async {
         final conflicts = <SyncConflict>[];
         for (final remote in pulled.changes) {
@@ -200,9 +211,6 @@ class RecordSyncEngine implements SyncService {
         conflictCount += conflicts.length;
         await store.writeCursor(pulled.nextCursor);
       });
-      if (pulled.hasMore && pulled.nextCursor == cursor) {
-        throw StateError('Sync cursor did not advance');
-      }
       cursor = pulled.nextCursor;
       pages++;
       if (!pulled.hasMore) {
@@ -237,6 +245,10 @@ class RecordSyncEngine implements SyncService {
         );
       }).toList();
       final accepted = pushed.accepted.where(sent.contains).toSet();
+      if (conflicts.length != pushed.conflicts.length ||
+          conflicts.any((c) => accepted.contains(c.local.changeId))) {
+        throw StateError('Inconsistent sync acknowledgement');
+      }
       await store.atomic(() async {
         await store.saveConflicts(conflicts);
         await store.markUploaded(accepted);

@@ -1,5 +1,5 @@
+import 'backup_integrity.dart';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +11,8 @@ import 'logical_drift_snapshot.dart';
 import 'sync_crypto_service.dart';
 
 typedef RestorePreview = ({DateTime? date, int settings, MergePlan? plan});
+typedef ChooseGroups = Future<Set<String>?> Function(Set<String> groups);
+typedef HistoryEntry = ({int id, DateTime date, int size});
 typedef ConfirmRestore = Future<bool> Function(RestorePreview preview);
 
 class RestoreCancelled implements Exception {
@@ -184,6 +186,51 @@ class LocalBackupService {
   final SyncCryptoService _crypto;
   final LogicalDriftSnapshotService _logicalSnapshot;
 
+  Future<void> _historyTable() => _logicalSnapshot.db.customStatement(
+    'CREATE TABLE IF NOT EXISTS local_versions(id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT NOT NULL, content BLOB NOT NULL)',
+  );
+  Future<List<HistoryEntry>> history() async {
+    await _historyTable();
+    final rows = await _logicalSnapshot.db
+        .customSelect(
+          'SELECT id,created,length(content) AS size FROM local_versions ORDER BY id DESC',
+        )
+        .get();
+    return [
+      for (final row in rows)
+        (
+          id: row.read<int>('id'),
+          date: DateTime.parse(row.read<String>('created')).toLocal(),
+          size: row.read<int>('size'),
+        ),
+    ];
+  }
+
+  Future<void> saveVersion() async {
+    final package = await createEncryptedBackup();
+    final db = _logicalSnapshot.db;
+    await db.transaction(() async {
+      await _historyTable();
+      await db.customStatement(
+        'INSERT INTO local_versions(created,content) VALUES(?,?)',
+        [package.summary.createdAtUtc.toIso8601String(), package.bytes],
+      );
+      await db.customStatement(
+        'DELETE FROM local_versions WHERE id NOT IN (SELECT id FROM local_versions ORDER BY id DESC LIMIT 3)',
+      );
+    });
+  }
+
+  Future<Uint8List> versionBytes(int id) async {
+    final row = await _logicalSnapshot.db
+        .customSelect(
+          'SELECT content FROM local_versions WHERE id=?',
+          variables: [Variable.withInt(id)],
+        )
+        .getSingle();
+    return row.read<Uint8List>('content');
+  }
+
   Future<RahaBackupPackage> createEncryptedBackup() async {
     await WriteStatus.flush();
     final prefs = await SharedPreferences.getInstance();
@@ -193,6 +240,7 @@ class LocalBackupService {
         if (prefs.containsKey(key)) key: prefs.get(key),
     }, legacy: false);
     final entities = await _logicalSnapshot.exportEntities();
+    verifyFiles(entities);
     // Logical records are read from a consistent committed SQLite snapshot.
     // Copying a live SQLite file would miss WAL pages.
     const Uint8List? databaseBytes = null;
@@ -225,6 +273,7 @@ class LocalBackupService {
   Future<RahaBackupSummary> restoreEncryptedBackup(
     Uint8List bytes, {
     ConfirmRestore? confirm,
+    ChooseGroups? choose,
   }) async {
     if (bytes.length > maxBackupBytes) {
       throw const FormatException('Backup exceeds the supported size.');
@@ -250,13 +299,35 @@ class LocalBackupService {
       decoded['preferences'],
       legacy: version == 1,
     );
+    if (version == 2) {
+      final rows = decoded['entities'];
+      if (rows is! List) throw const FormatException('Invalid record list');
+      verifyFiles(rows);
+      if (choose != null) {
+        final available = {
+          for (final r in rows) backupGroup(r['entityType']),
+          if (settings.isNotEmpty) 'settings',
+        };
+        if (available.isNotEmpty) {
+          final selected = await choose(Set.unmodifiable(available));
+          if (selected == null ||
+              selected.isEmpty ||
+              !available.containsAll(selected)) {
+            throw const RestoreCancelled();
+          }
+          if (!selected.contains('settings')) settings.clear();
+          decoded['entities'] = selectedRows(rows, selected);
+        }
+      }
+    }
     if (confirm != null) {
       final plan = version == 1
           ? null
           : await _logicalSnapshot.previewEntities(decoded['entities']);
       final approved = await confirm((
-        date: DateTime.tryParse(decoded['createdAtUtc']?.toString() ?? '')
-            ?.toLocal(),
+        date: DateTime.tryParse(
+          decoded['createdAtUtc']?.toString() ?? '',
+        )?.toLocal(),
         settings: settings.length,
         plan: plan,
       ));
