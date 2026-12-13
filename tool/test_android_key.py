@@ -43,3 +43,26 @@ class SigningGuardTest(unittest.TestCase):
                        check=True, capture_output=True)
         with self.assertRaisesRegex(SystemExit, 'private key'):
             check_key(self.store, 'fixture', self.digest, ci=True)
+
+
+class LocalSetupTest(unittest.TestCase):
+    def test_existing_settings_block_setup(self):
+        from setup_android_signing import inventory, PIN, STORE
+        for responses in ([PIN], ['', STORE]):
+            with patch('subprocess.check_output', side_effect=responses):
+                with self.assertRaises(SystemExit):
+                    inventory()
+
+    def test_verified_copies_are_never_overwritten(self):
+        from setup_android_signing import prepare
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
+            first = Path(tmp) / 'one.p12'
+            second = Path(tmp) / 'two.p12'
+            password = secrets.token_hex(20)
+            pin = prepare(first, second, password)
+            self.assertEqual(len(pin), 64)
+            saved = first.read_bytes()
+            self.assertEqual(saved, second.read_bytes())
+            with self.assertRaises(SystemExit):
+                prepare(first, second, password)
+            self.assertEqual(first.read_bytes(), saved)

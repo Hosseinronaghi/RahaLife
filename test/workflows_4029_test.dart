@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' as foundation;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raha_life/core/database/app_database.dart';
@@ -110,5 +111,22 @@ void main() {
       row(FinanceTransactionType.expense, 99, account: 'b'),
     ]);
     expect(state.projectCashFlow('p'), {'IRT': BigInt.from(701), 'USD': BigInt.from(-99)});
+  });
+
+  test('large snapshot writes just one delta after a nested edit', () async {
+    final rows = <Map<String, Object?>>[
+      for (var i = 0; i < 2000; i++)
+        {'id': 'n$i', 'tags': ['a', 'b'], 'meta': {'pinned': false}},
+    ];
+    await repo.replaceAll('rich_note', rows);
+    final timer = Stopwatch()..start();
+    await repo.replaceAll('rich_note', rows.reversed);
+    (rows[1000]['tags']! as List<String>)[1] = 'updated';
+    await repo.replaceAll('rich_note', rows);
+    timer.stop();
+    foundation.debugPrint('4029: unchanged + one edit over 2000 notes: ${timer.elapsedMilliseconds} ms');
+    final changes = await db.select(db.syncChanges).get();
+    expect(changes, hasLength(2001));
+    expect((await repo.loadOne('rich_note', 'n1000'))?['tags'], ['a', 'updated']);
   });
 }

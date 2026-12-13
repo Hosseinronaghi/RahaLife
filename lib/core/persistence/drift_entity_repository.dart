@@ -82,7 +82,7 @@ class DriftEntityRepository {
   /// Read-only subset. Never replace the full edit baseline with filtered rows.
   Future<List<Map<String, Object?>>> medicationHistory(String planId) async {
     final rows = await db.customSelect(
-      "SELECT payload_json FROM entity_documents "
+      'SELECT payload_json FROM entity_documents '
       "WHERE entity_type = 'medication_dose' AND deleted_at IS NULL "
       "AND json_extract(payload_json, '\$.planId') = ? "
       "AND json_extract(payload_json, '\$.archived') IS NOT 1",

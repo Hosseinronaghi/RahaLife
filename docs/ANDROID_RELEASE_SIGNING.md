@@ -46,3 +46,15 @@ Previously examined development APKs have distinct signer fingerprints. Compare 
 | dev.5 | 7c334d46dd3db67141d52e816a71d556771b49b8a5673e7115664eb02563343d |
 | dev.6 | 1ab55308dd0dd8dd3a7b94c789b4e815219dfcfba0a281f48ccf70f85b4f35fe |
 | dev.7 | 1442bbdd615716c2b608e7de8deff64480453643d2226ab08559dd946afa4fad |
+
+## New signing lineage starting with build 4029
+
+Only for a deliberately new installation lineage. Old APKs with other signatures cannot be updated in place. Keep their encrypted data backup and recovery password safe before migration. Never uninstall the only working copy of the user's data.
+
+Use JDK 17, Python 3 and GitHub CLI on a trusted workstation. Authenticate GitHub CLI with access to RahaLife Actions secrets and variables. Keep a random password of at least 24 characters (letters, digits, underscore or hyphen) in a password manager. Select existing private directories outside Git on separate devices. From the repository root on Windows run once
+
+```powershell
+py tool/setup_android_signing.py "$HOME\RahaLife-release.p12" "E:\RahaLife-release.p12" --configure-github
+```
+
+The optional flag sends the verified key and credentials via GitHub CLI to the repository Actions secrets and records the public certificate fingerprint. Without it only the local encrypted key and backup are created. Store the printed SHA-256 separately. Alias is rahalife. If GitHub configuration fails after creation, retain both files and complete the missing settings using the same key. Never regenerate. Run the normal release workflow from trusted source for future releases.

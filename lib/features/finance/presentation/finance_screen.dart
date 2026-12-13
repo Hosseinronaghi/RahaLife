@@ -33,6 +33,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         ? state.transactions
         : state.transactions.where((item) => item.type == filter).toList();
     final balances = state.balancesByAccount();
+    final currencies = {for (final a in state.accounts) a.id: a.currencyCode};
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.finance),
@@ -153,6 +154,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       ),
                       subtitle: Text(
                         [
+                          if (state.accounts.length > 1 || !currencies.containsKey(item.accountId))
+                            financeCurrencyLabel(context, currencies[item.accountId] ?? '?'),
                           if (item.category?.isNotEmpty ?? false)
                             financeCategoryLabel(l10n, item.category!),
                           compactDualDate(
