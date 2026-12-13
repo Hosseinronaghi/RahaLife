@@ -131,7 +131,9 @@ class HomeEntriesNotifier extends StateNotifier<List<HomeEntry>> {
 
   void delete(String id) {
     state = state.where((item) => item.id != id).toList(growable: false);
-    unawaited(ReminderService.instance.cancel('home:$id'));
+    if (persistenceEnabled) {
+      unawaited(ReminderService.instance.cancel('home:$id'));
+    }
     WriteStatus.track(_persist(), retry: _persist);
   }
 

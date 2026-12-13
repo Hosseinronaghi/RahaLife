@@ -17,8 +17,16 @@ class ReminderService {
   bool _timezoneDataReady = false;
   final ValueNotifier<String?> selectedPayload = ValueNotifier<String?>(null);
 
-  Future<void> initialize() async {
-    if (_initialized || kIsWeb) return;
+  Future<void>? _starting;
+
+  Future<void> initialize() {
+    if (_initialized || kIsWeb) return Future<void>.value();
+    return _starting ??= _start().whenComplete(() {
+      _starting = null;
+    });
+  }
+
+  Future<void> _start() async {
     await refreshTimezone();
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwin = DarwinInitializationSettings(
@@ -38,7 +46,7 @@ class ReminderService {
       windows: windows,
     );
     try {
-      await _plugin.initialize(
+      final ready = await _plugin.initialize(
         settings,
         onDidReceiveNotificationResponse: (response) {
           final payload = response.payload;
@@ -47,6 +55,10 @@ class ReminderService {
           }
         },
       );
+      if (ready != true) {
+        lastError.value = 'Reminder service unavailable.';
+        return;
+      }
       final launchDetails = await _plugin.getNotificationAppLaunchDetails();
       final launchPayload = launchDetails?.notificationResponse?.payload;
       if ((launchDetails?.didNotificationLaunchApp ?? false) &&
@@ -85,6 +97,7 @@ class ReminderService {
   Future<bool> requestPermissions() async {
     if (kIsWeb) return false;
     await initialize();
+    if (!_initialized) return false;
     var granted = true;
     final android = _plugin
         .resolvePlatformSpecificImplementation<
@@ -205,6 +218,7 @@ class ReminderService {
   Future<void> cancel(String key) async {
     if (kIsWeb) return;
     await initialize();
+    if (!_initialized) return;
     try {
       await _plugin.cancel(notificationId(key));
     } catch (error) {
@@ -212,13 +226,14 @@ class ReminderService {
     }
   }
 
-  Future<void> showTest({
+  Future<bool> showTest({
     required String title,
     required String body,
     bool alarm = false,
   }) async {
-    if (kIsWeb) return;
+    if (kIsWeb) return false;
     await initialize();
+    if (!_initialized) return false;
     try {
       await _plugin.show(
         990001,
@@ -238,8 +253,11 @@ class ReminderService {
           macOS: const DarwinNotificationDetails(),
         ),
       );
+      return true;
     } catch (error) {
+      lastError.value = error.toString();
       debugPrint('Test notification failed: $error');
+      return false;
     }
   }
 

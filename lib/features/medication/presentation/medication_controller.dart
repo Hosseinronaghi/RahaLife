@@ -106,7 +106,7 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
           item,
     ];
     WriteStatus.track(_persist(), retry: _persist);
-    if (updated != null && !updated.active) {
+    if (persistenceEnabled && updated != null && !updated.active) {
       unawaited(ReminderService.instance.cancel('medication:$id'));
     }
     return updated;
@@ -114,7 +114,9 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
 
   void delete(String id) {
     state = state.where((item) => item.id != id).toList();
-    unawaited(ReminderService.instance.cancel('medication:$id'));
+    if (persistenceEnabled) {
+      unawaited(ReminderService.instance.cancel('medication:$id'));
+    }
     WriteStatus.track(_persist(), retry: _persist);
   }
 }

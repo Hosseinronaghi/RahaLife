@@ -124,7 +124,9 @@ class ShoppingNotifier extends StateNotifier<List<ShoppingListData>> {
 
   void deleteList(String id) {
     state = state.where((list) => list.id != id).toList();
-    unawaited(ReminderService.instance.cancel('shopping:$id'));
+    if (persistenceEnabled) {
+      unawaited(ReminderService.instance.cancel('shopping:$id'));
+    }
     WriteStatus.track(_persist(), retry: _persist);
   }
 }

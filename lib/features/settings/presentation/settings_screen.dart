@@ -249,21 +249,39 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     FilledButton.tonalIcon(
                       onPressed: () async {
-                        await ReminderService.instance.showTest(
+                        final sent = await ReminderService.instance.showTest(
                           title: l10n.testReminderTitle,
                           body: l10n.testReminderBody,
                         );
+                        if (!sent && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(
+                              Localizations.localeOf(context).languageCode == 'fa'
+                                  ? 'ارسال اعلان انجام نشد. تنظیمات اعلان را بررسی کنید.'
+                                  : 'Could not send. Check notification settings.',
+                            )),
+                          );
+                        }
                       },
                       icon: const Icon(Icons.notifications_none_rounded),
                       label: Text(l10n.testNotification),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: () async {
-                        await ReminderService.instance.showTest(
+                        final sent = await ReminderService.instance.showTest(
                           title: l10n.testAlarmTitle,
                           body: l10n.testAlarmBody,
                           alarm: true,
                         );
+                        if (!sent && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(
+                              Localizations.localeOf(context).languageCode == 'fa'
+                                  ? 'ارسال اعلان انجام نشد. تنظیمات اعلان را بررسی کنید.'
+                                  : 'Could not send. Check notification settings.',
+                            )),
+                          );
+                        }
                       },
                       icon: const Icon(Icons.alarm_rounded),
                       label: Text(l10n.testAlarm),

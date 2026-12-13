@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' as foundation;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raha_life/core/database/app_database.dart';
+import 'package:raha_life/core/notifications/reminder_service.dart';
 import 'package:raha_life/core/persistence/drift_entity_repository.dart';
 import 'package:raha_life/core/persistence/write_status.dart';
 import 'package:raha_life/features/finance/domain/finance_models.dart';
@@ -80,6 +81,19 @@ void main() {
     notes.archive('n', archived: false);
     await WriteStatus.flush();
     expect((await repo.loadAll('rich_note')).single['plainText'], 'یادداشت');
+  });
+
+  test('memory-only deletion leaves device reminders alone', () async {
+    final service = ReminderService.instance;
+    final original = service.lastError.value;
+    final home = HomeEntriesNotifier(persistenceEnabled: false, repository: repo);
+    addTearDown(home.dispose);
+    final entry = home.add(type: HomeEntryType.appointment, title: 'A', dateTime: DateTime(2026));
+    home.delete(entry.id);
+    await WriteStatus.flush();
+    await Future<void>.delayed(Duration.zero);
+    expect(home.state, isEmpty);
+    expect(service.lastError.value, original);
   });
 
   test('editing an appointment immediately reorders the calendar', () {

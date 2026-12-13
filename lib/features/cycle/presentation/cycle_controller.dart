@@ -93,7 +93,9 @@ class CycleNotifier extends StateNotifier<List<CycleLog>> {
 
   void delete(String id) {
     state = state.where((item) => item.id != id).toList();
-    unawaited(ReminderService.instance.cancel('cycle:$id'));
+    if (persistenceEnabled) {
+      unawaited(ReminderService.instance.cancel('cycle:$id'));
+    }
     WriteStatus.track(_persist(), retry: _persist);
   }
 

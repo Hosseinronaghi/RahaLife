@@ -206,7 +206,9 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           if (item.id == id) item.copyWith(paid: !item.paid) else item,
       ],
     );
-    unawaited(ReminderService.instance.cancel('bill:$id'));
+    if (persistenceEnabled) {
+      unawaited(ReminderService.instance.cancel('bill:$id'));
+    }
     WriteStatus.track(_persist(), retry: _persist);
   }
 
@@ -215,7 +217,9 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       accounts: state.accounts,
       transactions: state.transactions.where((item) => item.id != id).toList(),
     );
-    unawaited(ReminderService.instance.cancel('bill:$id'));
+    if (persistenceEnabled) {
+      unawaited(ReminderService.instance.cancel('bill:$id'));
+    }
     WriteStatus.track(_persist(), retry: _persist);
   }
 }
