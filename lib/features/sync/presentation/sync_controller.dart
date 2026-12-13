@@ -643,10 +643,15 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     });
   }
 
-  Future<bool> restoreLatestFromConnection(String id) =>
-      _exclusive(() => _restoreLatestFromConnection(id));
+  Future<bool> restoreLatestFromConnection(
+    String id, {
+    required ConfirmRestore confirm,
+  }) => _exclusive(() => _restoreLatestFromConnection(id, confirm));
 
-  Future<bool> _restoreLatestFromConnection(String id) async {
+  Future<bool> _restoreLatestFromConnection(
+    String id,
+    ConfirmRestore confirm,
+  ) async {
     final profile = state.connectionById(id);
     if (profile == null || !supportsAutomaticBackup(profile.kind)) return false;
     state = state.copyWith(busyConnectionId: id, clearActionMessage: true);
@@ -665,7 +670,10 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         );
         return false;
       }
-      await _backupService.restoreEncryptedBackup(object.bytes);
+      await _backupService.restoreEncryptedBackup(
+        object.bytes,
+        confirm: confirm,
+      );
       _onDataChanged?.call();
       await _refreshSyncMetrics(providerId: id);
       state = state.copyWith(
@@ -674,11 +682,19 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         lastActionMessage: 'backup_restored',
       );
       return true;
+    } on RestoreCancelled {
+      state = state.copyWith(
+        clearBusyConnection: true,
+        lastActionMessage: 'restore_cancelled',
+      );
+      return false;
     } catch (error) {
       state = state.copyWith(
         clearBusyConnection: true,
         lastActionSucceeded: false,
-        lastActionMessage: error.toString(),
+        lastActionMessage: error is RestorePlanChanged
+            ? 'restore_changed'
+            : error is FormatException ? 'restore_invalid' : error.toString(),
       );
       return false;
     }
@@ -763,10 +779,10 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     }
   }
 
-  Future<bool> importEncryptedBackup() =>
-      _exclusive(() => _importEncryptedBackup());
+  Future<bool> importEncryptedBackup({required ConfirmRestore confirm}) =>
+      _exclusive(() => _importEncryptedBackup(confirm));
 
-  Future<bool> _importEncryptedBackup() async {
+  Future<bool> _importEncryptedBackup(ConfirmRestore confirm) async {
     state = state.copyWith(
       busyConnectionId: 'manual-file',
       clearActionMessage: true,
@@ -777,14 +793,17 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         allowedExtensions: const <String>['rahabackup'],
       );
       if (file == null) {
-        state = state.copyWith(clearBusyConnection: true);
+        state = state.copyWith(
+          clearBusyConnection: true,
+          lastActionMessage: 'restore_cancelled',
+        );
         return false;
       }
       if (await file.length() > LocalBackupService.maxBackupBytes) {
         throw const FormatException('Backup exceeds the supported size.');
       }
       final bytes = await file.readAsBytes();
-      await _backupService.restoreEncryptedBackup(bytes);
+      await _backupService.restoreEncryptedBackup(bytes, confirm: confirm);
       _onDataChanged?.call();
       await _refreshSyncMetrics();
       state = state.copyWith(
@@ -793,11 +812,19 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         lastActionMessage: 'backup_restored',
       );
       return true;
+    } on RestoreCancelled {
+      state = state.copyWith(
+        clearBusyConnection: true,
+        lastActionMessage: 'restore_cancelled',
+      );
+      return false;
     } catch (error) {
       state = state.copyWith(
         clearBusyConnection: true,
         lastActionSucceeded: false,
-        lastActionMessage: error.toString(),
+        lastActionMessage: error is RestorePlanChanged
+            ? 'restore_changed'
+            : error is FormatException ? 'restore_invalid' : error.toString(),
       );
       return false;
     }

@@ -1,3 +1,4 @@
+import 'restore_preview_dialog.dart';
 import 'sync_quarantine_sheet.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
@@ -88,7 +89,13 @@ class SyncCenterScreen extends ConsumerWidget {
     String? failureDetails,
   }) async {
     if (!context.mounted) return;
-    final message = !success && failureDetails == 'backup_destinations_failed'
+    final message = !success && failureDetails == 'restore_changed'
+        ? _t(context, 'نتیجهٔ ادغام تغییر کرده است. پشتیبان را دوباره بررسی کنید.',
+            'The merge outcome changed. Preview the backup again.')
+        : !success && failureDetails == 'restore_invalid'
+        ? _t(context, 'اعتبارسنجی ناموفق بود. فایل، پیوست‌ها و کلید بازیابی را بررسی کنید.',
+            'Validation failed. Check the file, attachments and recovery key.')
+        : !success && failureDetails == 'backup_destinations_failed'
         ? _t(context, 'پشتیبان‌گیری در بعضی مقصدها انجام نشد. زمان آخرین بارگذاری را بررسی کنید.',
             'Not all backups succeeded. Check each destination.')
         : success
@@ -101,7 +108,8 @@ class SyncCenterScreen extends ConsumerWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        action: !success && failureDetails != null && failureDetails.isNotEmpty
+        action: !success && failureDetails != null && failureDetails.isNotEmpty &&
+            !const {'restore_changed', 'restore_invalid'}.contains(failureDetails)
             ? SnackBarAction(
                 label: _t(context, 'جزئیات', 'Details'),
                 onPressed: () {
@@ -188,42 +196,16 @@ class SyncCenterScreen extends ConsumerWidget {
     );
   }
 
-  Future<bool> _confirmRestore(BuildContext context, {String? source}) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text(source == null
-            ? _t(context, 'بازیابی پشتیبان', 'Restore backup')
-            : _t(context, 'بازیابی از «$source»', 'Restore from “$source”')),
-        content: Text(
-          _t(
-            context,
-            'رکوردها با اطلاعات این دستگاه ادغام می‌شوند. تنظیمات موجود در پشتیبان جای تنظیمات فعلی را می‌گیرند. تغییرات هم‌زمان ممکن است نیاز به بررسی داشته باشند.',
-            'Records will be merged with this device. Saved preferences replace matching settings. Concurrent edits may need review.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(_t(context, 'انصراف', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(_t(context, 'ادامه', 'Continue')),
-          ),
-        ],
-      ),
-    );
-    return confirmed == true;
-  }
-
   Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
-    final confirmed = await _confirmRestore(context);
-    if (confirmed != true || !context.mounted) return;
     final notifier = ref.read(syncSettingsProvider.notifier);
-    final ok = await notifier.importEncryptedBackup();
-    if (!context.mounted) return;
+    final ok = await notifier.importEncryptedBackup(
+      confirm: (preview) => showRestorePreview(context, preview),
+    );
+    if (!context.mounted ||
+        ref.read(syncSettingsProvider).lastActionMessage ==
+            'restore_cancelled') {
+      return;
+    }
     await _showResult(
       context,
       success: ok,
@@ -580,7 +562,7 @@ class SyncCenterScreen extends ConsumerWidget {
                           : () => _importBackup(context, ref),
                       icon: const Icon(Icons.restore),
                       label: Text(
-                        _t(context, 'بازیابی اطلاعات', 'Restore data'),
+                        _t(context, 'پیش‌نمایش بازیابی', 'Preview restore'),
                       ),
                     ),
                     TextButton(
@@ -734,7 +716,7 @@ class SyncCenterScreen extends ConsumerWidget {
                           ? null
                           : () => _importBackup(context, ref),
                       icon: const Icon(Icons.restore_rounded),
-                      label: Text(_t(context, 'بازیابی', 'Restore')),
+                      label: Text(_t(context, 'پیش‌نمایش بازیابی', 'Preview restore')),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showRecoveryKey(context, ref),
@@ -978,14 +960,19 @@ class SyncCenterScreen extends ConsumerWidget {
                         );
                       },
                       onRestore: () async {
-                        final confirmed = await _confirmRestore(
-                          context, source: connection.name,
-                        );
-                        if (!confirmed || !context.mounted) return;
                         final ok = await notifier.restoreLatestFromConnection(
                           connection.id,
+                          confirm: (preview) => showRestorePreview(
+                            context,
+                            preview,
+                            source: connection.name,
+                          ),
                         );
-                        if (!context.mounted) return;
+                        if (!context.mounted ||
+                            ref.read(syncSettingsProvider).lastActionMessage ==
+                                'restore_cancelled') {
+                          return;
+                        }
                         await _showResult(
                           context,
                           success: ok,
@@ -1527,7 +1514,7 @@ class _ConnectionTile extends StatelessWidget {
                 TextButton.icon(
                   onPressed: busy ? null : onRestore,
                   icon: const Icon(Icons.cloud_download_outlined),
-                  label: Text(t('بازیابی', 'Restore')),
+                  label: Text(t('پیش‌نمایش بازیابی', 'Preview restore')),
                 ),
               if (!connection.isPrimary)
                 TextButton.icon(
