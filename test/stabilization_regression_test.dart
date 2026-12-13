@@ -137,7 +137,7 @@ void main() {
         ),
       );
       await expectLater(
-        service.restoreEncryptedBackup(bytes),
+        service.restoreEncryptedBackup(bytes, confirm: (_) async => true),
         throwsStateError,
       );
       expect(await snapshot.exportEntities(), hasLength(1));

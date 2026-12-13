@@ -709,7 +709,11 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       state = state.copyWith(
         clearBusyConnection: true,
         lastActionSucceeded: false,
-        lastActionMessage: error.toString(),
+        lastActionMessage: error is RestorePlanChanged
+            ? 'restore_changed'
+            : error is FormatException
+            ? 'restore_invalid'
+            : error.toString(),
       );
       return false;
     }
@@ -862,7 +866,11 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       state = state.copyWith(
         clearBusyConnection: true,
         lastActionSucceeded: false,
-        lastActionMessage: error.toString(),
+        lastActionMessage: error is RestorePlanChanged
+            ? 'restore_changed'
+            : error is FormatException
+            ? 'restore_invalid'
+            : error.toString(),
       );
       return false;
     }

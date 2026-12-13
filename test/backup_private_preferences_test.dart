@@ -85,7 +85,7 @@ void main() {
           ),
         ),
       );
-      await service.restoreEncryptedBackup(bytes);
+      await service.restoreEncryptedBackup(bytes, confirm: (_) async => true);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('federation.outbox'), 'old-message');
       expect(

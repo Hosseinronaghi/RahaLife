@@ -10,7 +10,18 @@ import '../causal_clock.dart';
 import '../sync_contract.dart';
 import '../drift_sync_store.dart';
 
+enum RestoreAction { insert, update, remove, tombstone, keep, conflict }
+
+typedef PreviewItem = ({
+  String type,
+  String id,
+  String label,
+  RestoreAction action,
+  bool attachment,
+  int? size,
+});
 typedef MergePlan = ({
+  List<PreviewItem> items,
   int total,
   int writes,
   int deletions,
@@ -84,7 +95,8 @@ class LogicalDriftSnapshotService {
     if (rawEntities is! List || rawEntities.any((e) => e is! Map)) {
       throw const FormatException('Invalid backup record list.');
     }
-    final seen = <String>{};
+    final seen = <(String, String)>{};
+    final items = <PreviewItem>[];
     var merged = 0, conflicts = 0, deletions = 0, attachments = 0;
     await db.transaction(() async {
       for (var start = 0; start < rawEntities.length; start += 200) {
@@ -102,6 +114,11 @@ class LogicalDriftSnapshotService {
         };
         for (final raw in batch) {
           final map = Map<String, Object?>.from(raw as Map);
+          if (map['id'] is! String ||
+              map['deviceId'] is! String ||
+              map['entityType'] is! String) {
+            throw const FormatException('Invalid record identity');
+          }
           final id = map['id']?.toString() ?? '',
               type = map['entityType']?.toString() ?? '',
               device = map['deviceId']?.toString() ?? '';
@@ -118,7 +135,7 @@ class LogicalDriftSnapshotService {
               updated == null ||
               created == null ||
               map['payload'] is! Map ||
-              !seen.add('$type:$id')) {
+              !seen.add((type, id))) {
             throw const FormatException(
               'Invalid or duplicate backup record; restore rolled back.',
             );
@@ -138,6 +155,25 @@ class LogicalDriftSnapshotService {
               : <String, int>{device: version};
           if (type == 'attachment_blob' && deleted == null) attachments++;
           final existing = index[(type, id)];
+          void report(RestoreAction action) {
+            if (!preview) return;
+            final candidate = payload['title'] ?? payload['name'];
+            final title = candidate is String ? candidate.trim() : '';
+            final label = title.isEmpty ? id : title;
+            items.add((
+              type: type,
+              id: id,
+              label: label.length > 100
+                  ? String.fromCharCodes(label.runes.take(100))
+                  : label,
+              action: action,
+              attachment: type == 'attachment_blob' && deleted == null,
+              size: type == 'attachment_blob' && payload['size'] is int
+                  ? payload['size'] as int
+                  : null,
+            ));
+          }
+
           if (existing != null) {
             final order = compareClocks(
               decodeClock(
@@ -153,7 +189,10 @@ class LogicalDriftSnapshotService {
                             canonicalJson(jsonDecode(existing.payloadJson)) ||
                         (deleted != null) != (existing.deletedAt != null)))) {
               conflicts++;
-              if (preview) continue;
+              if (preview) {
+                report(RestoreAction.conflict);
+                continue;
+              }
               final store = DriftSyncStore(providerId: 'restore', database: db);
               await store.saveConflicts([
                 SyncConflict(
@@ -174,7 +213,10 @@ class LogicalDriftSnapshotService {
                 ),
               ]);
             }
-            if (order != ClockOrder.before) continue;
+            if (order != ClockOrder.before) {
+              report(RestoreAction.keep);
+              continue;
+            }
           }
           if (existing != null &&
               existing.deletedAt == null &&
@@ -182,6 +224,15 @@ class LogicalDriftSnapshotService {
             deletions++;
           }
           if (preview) {
+            report(
+              deleted != null
+                  ? (existing != null && existing.deletedAt == null
+                        ? RestoreAction.remove
+                        : RestoreAction.tombstone)
+                  : existing == null
+                  ? RestoreAction.insert
+                  : RestoreAction.update,
+            );
             merged++;
             continue;
           }
@@ -221,6 +272,7 @@ class LogicalDriftSnapshotService {
       }
     });
     return (
+      items: List<PreviewItem>.unmodifiable(items),
       total: rawEntities.length,
       writes: merged,
       conflicts: conflicts,

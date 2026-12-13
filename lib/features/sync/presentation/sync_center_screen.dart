@@ -1,5 +1,5 @@
 import 'sync_quarantine_sheet.dart';
-import '../../../core/sync/backup/local_backup_service.dart';
+import 'restore_preview_dialog.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
@@ -90,7 +90,19 @@ class SyncCenterScreen extends ConsumerWidget {
     String? failureDetails,
   }) async {
     if (!context.mounted) return;
-    final message = !success && failureDetails == 'backup_destinations_failed'
+    final message = !success && failureDetails == 'restore_changed'
+        ? _t(
+            context,
+            'نتیجهٔ ادغام تغییر کرده است. پشتیبان را دوباره بررسی کنید.',
+            'The merge outcome changed. Preview the backup again.',
+          )
+        : !success && failureDetails == 'restore_invalid'
+        ? _t(
+            context,
+            'اعتبارسنجی ناموفق بود. فایل، پیوست‌ها و کلید بازیابی را بررسی کنید.',
+            'Validation failed. Check the file, attachments and recovery key.',
+          )
+        : !success && failureDetails == 'backup_destinations_failed'
         ? _t(
             context,
             'پشتیبان‌گیری در بعضی مقصدها انجام نشد. زمان آخرین بارگذاری را بررسی کنید.',
@@ -106,7 +118,14 @@ class SyncCenterScreen extends ConsumerWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        action: !success && failureDetails != null && failureDetails.isNotEmpty
+        action:
+            !success &&
+                failureDetails != null &&
+                failureDetails.isNotEmpty &&
+                !const {
+                  'restore_changed',
+                  'restore_invalid',
+                }.contains(failureDetails)
             ? SnackBarAction(
                 label: _t(context, 'جزئیات', 'Details'),
                 onPressed: () {
@@ -191,107 +210,6 @@ class SyncCenterScreen extends ConsumerWidget {
       successEn: 'Encrypted backup saved.',
       failureDetails: ref.read(syncSettingsProvider).lastActionMessage,
     );
-  }
-
-  Future<bool> _confirmRestore(
-    BuildContext context,
-    RestorePreview preview, {
-    String? source,
-  }) async {
-    if (!context.mounted) return false;
-    final locale = Localizations.localeOf(context);
-    final plan = preview.plan;
-    final date = preview.date;
-    String n(int value) => localizedNumber(value, locale);
-    Widget metric(String fa, String en, int value, {bool warning = false}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            children: [
-              Expanded(child: Text(_t(context, fa, en))),
-              const SizedBox(width: 12),
-              Text(
-                n(value),
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: warning && value > 0
-                      ? Theme.of(context).colorScheme.error
-                      : null,
-                ),
-              ),
-            ],
-          ),
-        );
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text(
-          source == null
-              ? _t(context, 'بازیابی پشتیبان', 'Restore backup')
-              : _t(context, 'بازیابی از «$source»', 'Restore from “$source”'),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (date != null)
-              Text(
-                '${primaryDateLabel(date, locale)} · ${localizedTime(date, locale)}',
-              ),
-            const Divider(),
-            if (plan != null) ...[
-              metric('رکوردهای پشتیبان', 'Backup records', plan.total),
-              metric(
-                'پیوست‌های تأییدشده',
-                'Verified attachments',
-                plan.attachments,
-              ),
-              metric('تغییرات قابل اعمال', 'Expected writes', plan.writes),
-              metric(
-                'حذف از این دستگاه',
-                'Local deletions',
-                plan.deletions,
-                warning: true,
-              ),
-              metric(
-                'تعارض‌های احتمالی',
-                'Potential conflicts',
-                plan.conflicts,
-                warning: true,
-              ),
-            ] else
-              Text(
-                _t(
-                  context,
-                  'پشتیبان قدیمی است و تعداد تغییرات مشخص نیست.',
-                  'Legacy backup. Change counts unavailable.',
-                ),
-              ),
-            metric('تنظیمات پشتیبان', 'Saved preferences', preview.settings),
-            const Divider(),
-            Text(
-              _t(
-                context,
-                'تا اینجا چیزی تغییر نکرده است. هنگام ادغام، تغییرات دوباره بررسی و تنظیمات متناظر جایگزین می‌شوند.',
-                'No changes yet. The merge rechecks records and replaces matching preferences.',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(_t(context, 'انصراف', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(_t(context, 'ادامه', 'Continue')),
-          ),
-        ],
-      ),
-    );
-    return confirmed == true;
   }
 
   Future<Set<String>?> _choose(BuildContext context, Set<String> groups) async {
@@ -455,7 +373,7 @@ class SyncCenterScreen extends ConsumerWidget {
     final ok = await notifier.importEncryptedBackup(
       versionId: versionId,
       choose: (groups) => _choose(context, groups),
-      confirm: (preview) => _confirmRestore(context, preview),
+      confirm: (preview) => showRestorePreview(context, preview),
     );
     if (!context.mounted ||
         ref.read(syncSettingsProvider).lastActionMessage ==
@@ -854,7 +772,7 @@ class SyncCenterScreen extends ConsumerWidget {
                           : () => _importBackup(context, ref),
                       icon: const Icon(Icons.restore),
                       label: Text(
-                        _t(context, 'بازیابی اطلاعات', 'Restore data'),
+                        _t(context, 'پیش‌نمایش بازیابی', 'Preview restore'),
                       ),
                     ),
                     TextButton(
@@ -1018,7 +936,9 @@ class SyncCenterScreen extends ConsumerWidget {
                           ? null
                           : () => _importBackup(context, ref),
                       icon: const Icon(Icons.restore_rounded),
-                      label: Text(_t(context, 'بازیابی', 'Restore')),
+                      label: Text(
+                        _t(context, 'پیش‌نمایش بازیابی', 'Preview restore'),
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showRecoveryKey(context, ref),
@@ -1275,7 +1195,7 @@ class SyncCenterScreen extends ConsumerWidget {
                         final ok = await notifier.restoreLatestFromConnection(
                           connection.id,
                           choose: (groups) => _choose(context, groups),
-                          confirm: (preview) => _confirmRestore(
+                          confirm: (preview) => showRestorePreview(
                             context,
                             preview,
                             source: connection.name,
@@ -1833,7 +1753,7 @@ class _ConnectionTile extends StatelessWidget {
                 TextButton.icon(
                   onPressed: busy ? null : onRestore,
                   icon: const Icon(Icons.cloud_download_outlined),
-                  label: Text(t('بازیابی', 'Restore')),
+                  label: Text(t('پیش‌نمایش بازیابی', 'Preview restore')),
                 ),
               if (!connection.isPrimary)
                 TextButton.icon(

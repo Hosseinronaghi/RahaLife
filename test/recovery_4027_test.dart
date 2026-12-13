@@ -83,6 +83,7 @@ void main() {
         service.restoreEncryptedBackup(
           bytes,
           choose: (_) => fail('selection reached'),
+          confirm: (_) => fail('confirmation reached'),
         ),
         throwsFormatException,
       );

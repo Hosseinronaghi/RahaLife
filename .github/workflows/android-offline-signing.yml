@@ -1,0 +1,140 @@
+name: Android ARM64 offline signing input
+on:
+  workflow_dispatch:
+  push:
+    branches: ['review/rahalife-4028']
+permissions:
+  contents: read
+env:
+  CI: 'true'
+  DASH__SUPPRESS_ANALYTICS: 'true'
+  RAHA_DROPBOX_CLIENT_ID: ${{ vars.RAHA_DROPBOX_CLIENT_ID }}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate release manifest
+        run: python3 tool/check_source_integrity.py && python3 tool/check_app_version.py
+      - name: Check published signing fingerprint configuration
+        if: vars.RAHA_ANDROID_RELEASE_CERT_SHA256 == ''
+        run: echo "::warning::Original signer fingerprint absent. This is only an offline signing input."
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform
+        run: flutter create --platforms=android --org com.raha --project-name raha_life .
+      - name: Apply Raha Life name and icon
+        run: python tool/configure_branding.py
+
+      - name: Remove generated default widget test
+        run: rm -f test/widget_test.dart
+
+      - name: Configure Android permissions and scheduled reminders
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          marker = '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          permissions = [
+              '<uses-permission android:name="android.permission.INTERNET" />',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+              '<uses-permission android:name="android.permission.VIBRATE" />',
+              '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />',
+              '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />',
+              '<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />',
+          ]
+          for permission in permissions:
+              if permission not in text:
+                  text = text.replace(marker, f'{marker}\n    {permission}', 1)
+
+          application_end = '</application>'
+          receivers = """
+              <receiver
+                  android:exported="false"
+                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+              <receiver
+                  android:exported="false"
+                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                      <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                  </intent-filter>
+              </receiver>
+          """
+          if 'ScheduledNotificationReceiver' not in text:
+              text = text.replace(application_end, receivers + '\n    ' + application_end, 1)
+          manifest.write_text(text, encoding="utf-8")
+          PY
+      - name: Configure Android home screen widget
+        run: python3 tool/configure_android_widget.py
+
+      - name: Enable Android core library desugaring
+        run: python3 tool/configure_android_desugaring.py
+
+      - name: Clean generated build state
+        run: flutter clean
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Generate localization and database code
+        run: |
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Compile unsigned input without test or production keys
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/build.gradle.kts')
+          text=p.read_text()
+          marker='signingConfig = signingConfigs.getByName("debug")'
+          assert text.count(marker)==1
+          p.write_text(text.replace(marker,'signingConfig = null'))
+          PY
+          python3 tool/write_oauth_build_config.py android
+          flutter build apk --release --target-platform=android-arm64 --build-name="$(python3 tool/check_app_version.py)" --dart-define-from-file=build/oauth-android.json
+      - name: Verify application ID, ABI, alignment, version and absence of a signer
+        run: |
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -executable | sort -V | tail -1)"
+          export PATH="$(dirname "$tools"):$PATH"
+          code="$(sed -nE 's/^version: .*\+([0-9]+)$/\1/p' pubspec.yaml)"
+          test -n "$code"
+          apk="Raha-Life-${code}-arm64-UNSIGNED.apk"
+          mkdir staging
+          zipalign -f -P 16 4 build/app/outputs/flutter-apk/app-release.apk "staging/$apk"
+          cd staging
+          zipalign -c -P 16 4 "$apk"
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > ../entries.txt
+          grep -Fx 'lib/arm64-v8a/libapp.so' ../entries.txt
+          grep -Fx 'assets/flutter_assets/assets/fonts/Vazirmatn.ttf' ../entries.txt
+          aapt dump badging "$apk" > ../manifest.txt
+          grep "^package: name='com.raha.raha_life' versionCode='$code'" ../manifest.txt
+          if apksigner verify "$apk"; then echo "::error::Unexpected signature"; exit 1; fi
+          sha256sum "$apk" > SHA256SUMS.txt
+      - name: Retain signing input only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raha-Life-ARM64-UNSIGNED
+          path: staging/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

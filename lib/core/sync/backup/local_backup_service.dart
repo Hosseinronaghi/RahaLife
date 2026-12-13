@@ -1,12 +1,13 @@
-import 'backup_integrity.dart';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../persistence/write_status.dart';
 import '../../app_version.dart';
 import '../../migration/primary_data_migration.dart';
+import 'backup_integrity.dart';
 import 'logical_drift_snapshot.dart';
 import 'sync_crypto_service.dart';
 
@@ -14,6 +15,13 @@ typedef RestorePreview = ({DateTime? date, int settings, MergePlan? plan});
 typedef ChooseGroups = Future<Set<String>?> Function(Set<String> groups);
 typedef HistoryEntry = ({int id, DateTime date, int size});
 typedef ConfirmRestore = Future<bool> Function(RestorePreview preview);
+
+class RestorePlanChanged implements Exception {
+  const RestorePlanChanged();
+  @override
+  String toString() =>
+      'داده‌ها تغییر کردند. پیش‌نمایش را دوباره بررسی کنید. / Data changed. Preview again.';
+}
 
 class RestoreCancelled implements Exception {
   const RestoreCancelled();
@@ -270,15 +278,28 @@ class LocalBackupService {
     );
   }
 
-  Future<RahaBackupSummary> restoreEncryptedBackup(
-    Uint8List bytes, {
-    ConfirmRestore? confirm,
-    ChooseGroups? choose,
-  }) async {
+  /// Authentication and planning never flush, resume journals, or merge.
+  Future<RestorePreview> previewEncryptedBackup(Uint8List bytes) async =>
+      (await _prepare(bytes)).preview;
+
+  Future<
+    ({
+      RestorePreview preview,
+      Map decoded,
+      Map<String, Object> settings,
+      int version,
+    })
+  >
+  _prepare(Uint8List bytes, {ChooseGroups? choose}) async {
     if (bytes.length > maxBackupBytes) {
       throw const FormatException('Backup exceeds the supported size.');
     }
-    final clearBytes = await _crypto.decrypt(bytes);
+    final Uint8List clearBytes;
+    try {
+      clearBytes = await _crypto.decrypt(bytes);
+    } on TypeError {
+      throw const FormatException('Invalid encrypted backup envelope.');
+    }
     final decoded = jsonDecode(utf8.decode(clearBytes));
     if (decoded is! Map || decoded['format'] != 'raha-life-backup') {
       throw const FormatException('Invalid Raha Life backup.');
@@ -299,6 +320,13 @@ class LocalBackupService {
       decoded['preferences'],
       legacy: version == 1,
     );
+    final rawDate = decoded['createdAtUtc'];
+    final date = rawDate is String
+        ? DateTime.tryParse(rawDate)?.toLocal()
+        : null;
+    if (rawDate != null && date == null) {
+      throw const FormatException('Invalid backup timestamp');
+    }
     if (version == 2) {
       final rows = decoded['entities'];
       if (rows is! List) throw const FormatException('Invalid record list');
@@ -320,22 +348,36 @@ class LocalBackupService {
         }
       }
     }
-    if (confirm != null) {
-      final plan = version == 1
-          ? null
-          : await _logicalSnapshot.previewEntities(decoded['entities']);
-      final approved = await confirm((
-        date: DateTime.tryParse(
-          decoded['createdAtUtc']?.toString() ?? '',
-        )?.toLocal(),
-        settings: settings.length,
-        plan: plan,
-      ));
-      if (!approved) throw const RestoreCancelled();
-    }
+    final plan = version == 1
+        ? null
+        : await _logicalSnapshot.previewEntities(decoded['entities']);
+    return (
+      preview: (date: date, settings: settings.length, plan: plan),
+      decoded: decoded,
+      settings: settings,
+      version: version,
+    );
+  }
+
+  Future<RahaBackupSummary> restoreEncryptedBackup(
+    Uint8List bytes, {
+    required ConfirmRestore confirm,
+    ChooseGroups? choose,
+  }) async {
+    final prepared = await _prepare(bytes, choose: choose);
+    if (!await confirm(prepared.preview)) throw const RestoreCancelled();
+    final (:decoded, :settings, :version, preview: _) = prepared;
     await WriteStatus.flush();
     await resumePendingRestore();
     final entityCount = await _logicalSnapshot.db.transaction(() async {
+      if (version == 2) {
+        final fresh = await _logicalSnapshot.previewEntities(
+          decoded['entities'],
+        );
+        if (!listEquals(fresh.items, prepared.preview.plan!.items)) {
+          throw const RestorePlanChanged();
+        }
+      }
       await _logicalSnapshot.db.customStatement(
         'CREATE TABLE IF NOT EXISTS $_restoreTable (id INTEGER PRIMARY KEY, settings_json TEXT NOT NULL, legacy INTEGER NOT NULL)',
       );

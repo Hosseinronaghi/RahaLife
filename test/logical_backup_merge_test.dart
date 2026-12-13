@@ -29,7 +29,13 @@ void main() {
         {...record('c'), 'entityType': 'attachment_blob'},
       ];
       final plan = await service.previewEntities(data);
+      expect(plan.items.map((e) => e.action), [
+        RestoreAction.remove,
+        RestoreAction.conflict,
+        RestoreAction.insert,
+      ]);
       expect(plan, (
+        items: plan.items,
         total: 3,
         writes: 2,
         conflicts: 1,
