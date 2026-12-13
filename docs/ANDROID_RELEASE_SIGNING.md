@@ -26,3 +26,23 @@ All distributed APK and AAB artifacts require the original Android signing key a
 Before distributing an update, compare the **actual installed build** and the new APK with `python3 tool/verify_android_upgrade.py previous.apk new.apk`. Confirm that the package ID is unchanged, the version code increases, and the signing certificate matches. Verify in-place installation and data preservation. This is a permanent release requirement. The emulator test is complementary, not proof of compatibility with APKs signed with a different key.
 
 An AAB signed here uses the configured release key. If Google Play App Signing is used, its upload key and the signer of APKs served by Play can differ; validate that distribution channel separately.
+
+## Continuity for all future Raha Life builds
+
+Always start with the latest verified source unless an older baseline is explicitly requested. Preserve the package ID, original signing key and pinned SHA-256 certificate. Never substitute a transient runner key. Store the original private keystore in two independent encrypted backups outside Git. Store its alias and passwords in a password manager. Verify each backup against the APK from the device's actual distribution channel before relying on it. Do not send private keys or passwords in chat.
+
+To check a recovered keystore locally, install the Android SDK build tools, command-line tools and a JDK, then run
+
+```sh
+python3 tool/check_android_key.py /secure/original.jks --alias YOUR_ALIAS --previous installed.apk
+```
+
+This checks for a private key entry with the same leaf certificate. It never signs or installs an app. Release builds additionally check the resulting APK and AAB against the pin. The offline signing workflow is manual only. Its unsigned output is never an installable release.
+
+Previously examined development APKs have distinct signer fingerprints. Compare with the installed APK before selecting a backup. These public identifiers cannot recover a lost private key.
+
+| Build | SHA-256 certificate |
+| --- | --- |
+| dev.5 | 7c334d46dd3db67141d52e816a71d556771b49b8a5673e7115664eb02563343d |
+| dev.6 | 1ab55308dd0dd8dd3a7b94c789b4e815219dfcfba0a281f48ccf70f85b4f35fe |
+| dev.7 | 1442bbdd615716c2b608e7de8deff64480453643d2226ab08559dd946afa4fad |

@@ -1,8 +1,6 @@
 name: Android ARM64 offline signing input
 on:
   workflow_dispatch:
-  push:
-    branches: ['review/rahalife-4028']
 permissions:
   contents: read
 env:

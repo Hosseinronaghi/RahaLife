@@ -122,9 +122,11 @@ jobs:
           RAHA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RAHA_ANDROID_KEYSTORE_PASSWORD }}
           RAHA_ANDROID_KEY_ALIAS: ${{ secrets.RAHA_ANDROID_KEY_ALIAS }}
           RAHA_ANDROID_KEY_PASSWORD: ${{ secrets.RAHA_ANDROID_KEY_PASSWORD }}
+          RELEASE_CERT_SHA256: ${{ vars.RAHA_ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           umask 077
           printf '%s' "$RAHA_ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/raha-release.jks
+          python3 tool/check_android_key.py android/app/raha-release.jks --ci --alias "$RAHA_ANDROID_KEY_ALIAS" --expect-cert "$RELEASE_CERT_SHA256"
           python3 tool/configure_android_release_signing.py
 
       - name: Record Android signing mode

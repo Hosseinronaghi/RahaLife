@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from check_android_key import check_key
 from verify_android_upgrade import certificate, manifest
 
 
@@ -19,13 +20,16 @@ def main():
             parser.error(f'Missing file: {path}')
     if args.output.exists():
         parser.error('Select a new output path.')
-    for tool in ('apksigner', 'apkanalyzer', 'zipalign'):
+    for tool in ('apksigner', 'apkanalyzer', 'zipalign', 'keytool'):
         if not shutil.which(tool):
             parser.error(f'Missing Android SDK tool: {tool}')
     expected = certificate(args.previous)
     for path in (args.previous, args.unsigned):
         if manifest('application-id', path) != 'com.raha.raha_life':
             parser.error('Unexpected package ID.')
+    if len(expected) != 1:
+        parser.error('Expected a single verified signer.')
+    check_key(args.keystore, args.alias, next(iter(expected)))
     code = int(manifest('version-code', args.unsigned))
     if code <= int(manifest('version-code', args.previous)):
         parser.error('Version code must increase.')

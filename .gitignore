@@ -46,3 +46,13 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Private signing material must stay outside the source tree.
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties
+keystore.properties
+*.jks.base64
+*.keystore.base64
