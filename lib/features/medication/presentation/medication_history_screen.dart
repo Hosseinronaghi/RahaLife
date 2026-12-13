@@ -17,7 +17,7 @@ class MedicationHistoryScreen extends StatefulWidget {
 
 class _HistoryState extends State<MedicationHistoryScreen> {
   final repository = DriftEntityRepository();
-  late Future<List<Map<String, Object?>>> rows;
+  late Future<List<MedicationDose>> rows;
   @override
   void initState() {
     super.initState();
@@ -25,7 +25,10 @@ class _HistoryState extends State<MedicationHistoryScreen> {
   }
 
   void refresh() {
-    rows = repository.loadAll('medication_dose');
+    rows = repository.medicationHistory(widget.plan.id).then((values) {
+      return values.map(MedicationDose.fromJson).toList()
+        ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+    });
   }
 
   bool recording = false;
@@ -263,7 +266,7 @@ class _HistoryState extends State<MedicationHistoryScreen> {
       onPressed: recording ? null : record,
       child: const Icon(Icons.add),
     ),
-    body: FutureBuilder<List<Map<String, Object?>>>(
+    body: FutureBuilder<List<MedicationDose>>(
       future: rows,
       builder: (c, s) {
         if (s.hasError) {
@@ -275,24 +278,22 @@ class _HistoryState extends State<MedicationHistoryScreen> {
           );
         }
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        final doses =
-            s.data!
-                .where((r) => r['planId'] == widget.plan.id)
-                .map(MedicationDose.fromJson)
-                .toList()
-              ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
-        return ListView(
+        final doses = s.data!;
+        return ListView.builder(
           padding: const EdgeInsets.all(20),
-          children: [
-            Text(
+          itemCount: doses.length + 1,
+          itemBuilder: (c, index) {
+            if (index == 0) {
+              return Text(
               _text(
                 c,
                 'ثبت‌نشدن نوبت به معنی مصرف‌نکردن نیست. برای ثبت یا اصلاح، دکمه + و موعد همان نوبت را انتخاب کنید.',
                 'An unrecorded dose is unknown, not missed. To record or correct a dose, choose + and its scheduled date and time.',
               ),
-            ),
-            for (final d in doses)
-              Card(
+              );
+            }
+            final d = doses[index - 1];
+            return Card(
                 child: ListTile(
                   leading: Icon(
                     d.outcome == DoseOutcome.taken
@@ -312,8 +313,8 @@ class _HistoryState extends State<MedicationHistoryScreen> {
                     '${compactDualDate(d.scheduledAt.toLocal(), Localizations.localeOf(c))} · ${TimeOfDay.fromDateTime(d.scheduledAt.toLocal()).format(c)}\n${d.reason ?? ''}${d.takenAt == null ? '' : '\n${_text(c, 'زمان مصرف', 'Taken at')}: ${d.takenAt!.toLocal()}'}',
                   ),
                 ),
-              ),
-          ],
+              );
+          },
         );
       },
     ),

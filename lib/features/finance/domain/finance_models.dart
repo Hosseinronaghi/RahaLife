@@ -272,6 +272,31 @@ class FinanceState {
     return totals;
   }
 
+  /// Cash flow excludes opening balances, transfers and unsettled items.
+  /// A missing account must never silently default to a known currency.
+  Map<String, BigInt> projectCashFlow(String projectId) {
+    final codes = {for (final a in accounts) a.id: a.currencyCode};
+    final result = <String, BigInt>{};
+    for (final t in transactions) {
+      if (t.projectId != projectId) continue;
+      final currency = codes[t.accountId] ?? '?';
+      final amount = BigInt.from(t.amountMinor);
+      final delta = switch (t.type) {
+        FinanceTransactionType.income => amount,
+        FinanceTransactionType.expense => -amount,
+        FinanceTransactionType.receivable => t.paid ? amount : BigInt.zero,
+        FinanceTransactionType.bill || FinanceTransactionType.debt =>
+          t.paid ? -amount : BigInt.zero,
+        FinanceTransactionType.transfer || FinanceTransactionType.saving =>
+          BigInt.zero,
+      };
+      if (currency != '?') {
+        result[currency] = (result[currency] ?? BigInt.zero) + delta;
+      }
+    }
+    return result;
+  }
+
   BigInt exactAccountBalanceMinor(String id) =>
       balancesByAccount()[id] ?? BigInt.zero;
   Map<String, BigInt> currencyTotals(Map<String, BigInt> totals) {

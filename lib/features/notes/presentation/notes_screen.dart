@@ -17,12 +17,13 @@ class NotesScreen extends ConsumerStatefulWidget {
 
 class _NotesScreenState extends ConsumerState<NotesScreen> {
   bool filtered = false;
+  bool archived = false;
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final allItems = ref
         .watch(notesProvider)
-        .where((item) => !item.archived)
+        .where((item) => item.archived == archived)
         .toList();
     final projects = {
       for (final project in ref.watch(projectsProvider)) project.id: project,
@@ -34,7 +35,23 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
         .toList(growable: false);
     final notes = filtered ? matching : allItems;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.professionalNotes)),
+      appBar: AppBar(
+        title: Text(archived
+            ? (locale.languageCode == 'fa' ? 'بایگانی یادداشت‌ها' : 'Archived notes')
+            : l10n.professionalNotes),
+        actions: [
+          IconButton(
+            tooltip: archived
+                ? l10n.professionalNotes
+                : (locale.languageCode == 'fa' ? 'بایگانی' : 'Archive'),
+            icon: Icon(archived ? Icons.notes : Icons.archive_outlined),
+            onPressed: () => setState(() {
+              archived = !archived;
+              filtered = false;
+            }),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           ModuleBand(
@@ -46,7 +63,10 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             action: () => setState(() => filtered = !filtered),
           ),
           Expanded(
-            child: filtered && matching.isEmpty
+            child: archived && allItems.isEmpty
+                ? Center(child: Text(locale.languageCode == 'fa'
+                    ? 'بایگانی خالی است' : 'Archive is empty'))
+                : filtered && matching.isEmpty
                 ? Center(
                     child: TextButton(
                       onPressed: () => setState(() => filtered = false),
@@ -147,7 +167,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                               } else if (value == 'archive') {
                                 ref
                                     .read(notesProvider.notifier)
-                                    .archive(note.id);
+                                    .archive(note.id, archived: !note.archived);
                               } else if (value == 'delete') {
                                 final confirmed = await showDialog<bool>(
                                   context: context,
@@ -196,7 +216,11 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                               ),
                               PopupMenuItem(
                                 value: 'archive',
-                                child: Text(l10n.archiveNote),
+                                child: Text(note.archived
+                                    ? (locale.languageCode == 'fa'
+                                        ? 'بازگرداندن از بایگانی'
+                                        : 'Unarchive')
+                                    : l10n.archiveNote),
                               ),
                               PopupMenuItem(
                                 value: 'delete',
@@ -213,7 +237,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
           ),
         ],
       ),
-      floatingActionButton: notes.isEmpty
+      floatingActionButton: archived || notes.isEmpty
           ? null
           : FloatingActionButton.small(
               tooltip: l10n.newNote,

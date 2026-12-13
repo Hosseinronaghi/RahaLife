@@ -34,6 +34,7 @@ class NotesNotifier extends StateNotifier<List<RichNote>> {
       );
       state = (await _repository.loadAll(
         _entityType,
+        includeArchived: true,
       )).map(RichNote.fromJson).toList(growable: false)..sort(_sortNotes);
     } catch (error) {
       WriteStatus.report(error);
@@ -103,14 +104,14 @@ class NotesNotifier extends StateNotifier<List<RichNote>> {
     WriteStatus.track(_persist(), retry: _persist);
   }
 
-  void archive(String id) {
+  void archive(String id, {bool archived = true}) {
     state = [
       for (final item in state)
         if (item.id == id)
-          item.copyWith(archived: true, updatedAt: DateTime.now().toUtc())
+          item.copyWith(archived: archived, updatedAt: DateTime.now().toUtc())
         else
           item,
-    ];
+    ]..sort(_sortNotes);
     WriteStatus.track(_persist(), retry: _persist);
   }
 

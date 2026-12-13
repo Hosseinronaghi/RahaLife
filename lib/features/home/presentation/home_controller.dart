@@ -125,7 +125,7 @@ class HomeEntriesNotifier extends StateNotifier<List<HomeEntry>> {
     state = [
       for (final item in state)
         if (item.id == entry.id) entry else item,
-    ];
+    ]..sort((a, b) => a.dateTime.compareTo(b.dateTime));
     WriteStatus.track(_persist(), retry: _persist);
   }
 

@@ -461,53 +461,65 @@ class _Finance extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final transactions = ref
-        .watch(financeProvider)
-        .transactions
-        .where((item) => item.projectId == project.id)
-        .toList();
-    final total = transactions.fold<double>(
-      0,
-      (sum, item) => sum + item.amount,
-    );
-    return ListView(
+    final finance = ref.watch(financeProvider);
+    final locale = Localizations.localeOf(context);
+    final totals = finance.projectCashFlow(project.id);
+    final codes = {for (final a in finance.accounts) a.id: a.currencyCode};
+    final transactions = finance.transactions
+        .where((t) => t.projectId == project.id)
+        .toList(growable: false);
+    final missing = transactions.any((t) => !codes.containsKey(t.accountId));
+    return ListView.builder(
       padding: const EdgeInsets.all(16),
-      children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            onPressed: () =>
-                showFinanceForm(context, ref, projectId: project.id),
-            icon: const Icon(Icons.add_card_rounded),
-            label: Text(l10n.addFinance),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.account_balance_wallet_rounded),
-            title: Text(l10n.projectFinance),
-            subtitle: Text(
-              localizeDigits(
-                total.toStringAsFixed(0),
-                Localizations.localeOf(context),
+      itemCount: transactions.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FilledButton.icon(
+                onPressed: () =>
+                    showFinanceForm(context, ref, projectId: project.id),
+                icon: const Icon(Icons.add_card_rounded),
+                label: Text(l10n.addFinance),
               ),
-            ),
-          ),
-        ),
-        for (final item in transactions)
-          ListTile(
-            title: Text(
-              item.note?.isNotEmpty ?? false ? item.note! : item.type.name,
-            ),
-            trailing: Text(
-              localizeDigits(
-                item.amount.toStringAsFixed(0),
-                Localizations.localeOf(context),
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_rounded),
+                  title: Text(locale.languageCode == 'fa'
+                      ? 'خالص دریافتی و پرداختی پروژه'
+                      : 'Net project cash flow'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final entry in totals.entries)
+                        Text('${localizedMoneyMinor(entry.value, locale)} ${financeCurrencyLabel(context, entry.key)}'),
+                      if (missing)
+                        Text(locale.languageCode == 'fa'
+                            ? 'تراکنش‌های بدون حساب در جمع لحاظ نشده‌اند.'
+                            : 'Transactions with missing accounts are excluded.'),
+                      if (transactions.isEmpty)
+                        Text(locale.languageCode == 'fa'
+                            ? 'هنوز تراکنشی ثبت نشده است.'
+                            : 'No transactions yet.'),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-      ],
+            ],
+          );
+        }
+        final item = transactions[index - 1];
+        final code = codes[item.accountId] ?? '?';
+        return ListTile(
+          title: Text(financeTypeLabel(l10n, item.type)),
+          subtitle: Text([
+            if (item.note?.isNotEmpty ?? false) item.note!,
+            '${localizedMoneyMinor(BigInt.from(item.amountMinor), locale)} ${financeCurrencyLabel(context, code)}',
+          ].join('\n')),
+        );
+      },
     );
   }
 }

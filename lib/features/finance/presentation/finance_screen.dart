@@ -117,7 +117,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       const SizedBox(width: 8),
                       for (final type in FinanceTransactionType.values) ...[
                         ChoiceChip(
-                          label: Text(_typeLabel(l10n, type)),
+                          label: Text(financeTypeLabel(l10n, type)),
                           selected: filter == type,
                           onSelected: (_) => setState(() => filter = type),
                         ),
@@ -149,7 +149,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       title: Text(
                         item.isBill && item.billType != null
                             ? _billTypeLabel(l10n, item.billType!)
-                            : _typeLabel(l10n, item.type),
+                            : financeTypeLabel(l10n, item.type),
                       ),
                       subtitle: Text(
                         [
@@ -360,7 +360,7 @@ class _Amount extends StatelessWidget {
   );
 }
 
-String _typeLabel(AppLocalizations l10n, FinanceTransactionType type) =>
+String financeTypeLabel(AppLocalizations l10n, FinanceTransactionType type) =>
     switch (type) {
       FinanceTransactionType.income => l10n.income,
       FinanceTransactionType.expense => l10n.expense,
@@ -479,7 +479,7 @@ Future<void> showFinanceForm(
                         .map(
                           (value) => DropdownMenuItem(
                             value: value,
-                            child: Text(_typeLabel(l10n, value)),
+                            child: Text(financeTypeLabel(l10n, value)),
                           ),
                         )
                         .toList(),

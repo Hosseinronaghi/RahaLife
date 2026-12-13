@@ -79,6 +79,45 @@ class DriftEntityRepository {
             ..where((r) => r.entityType.equals(type) & r.id.equals(id)))
           .getSingleOrNull() !=
       null;
+  /// Read-only subset. Never replace the full edit baseline with filtered rows.
+  Future<List<Map<String, Object?>>> medicationHistory(String planId) async {
+    final rows = await db.customSelect(
+      "SELECT payload_json FROM entity_documents "
+      "WHERE entity_type = 'medication_dose' AND deleted_at IS NULL "
+      "AND json_extract(payload_json, '\$.planId') = ? "
+      "AND json_extract(payload_json, '\$.archived') IS NOT 1",
+      variables: [Variable.withString(planId)],
+    ).get();
+    return [
+      for (final row in rows)
+        Map<String, Object?>.from(jsonDecode(row.read<String>('payload_json')) as Map),
+    ];
+  }
+
+  // JSON maps are unordered, lists are ordered. Preserve int/double and
+  // signed zero distinctions made by the canonical encoder.
+  static bool _same(Object? a, Object? b) {
+    if (identical(a, b)) return true;
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final key in a.keys) {
+        if (!b.containsKey(key) || !_same(a[key], b[key])) return false;
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_same(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    if (a is num && b is num) {
+      return a.runtimeType == b.runtimeType && a == b && a.isNegative == b.isNegative;
+    }
+    return a == b;
+  }
+
   Future<void> replaceAll(
     String type,
     Iterable<Map<String, Object?>> payloads,
@@ -89,19 +128,27 @@ class DriftEntityRepository {
       if (id == null || id.isEmpty || next.containsKey(id)) {
         throw ArgumentError('Missing or duplicate stable identifier');
       }
-      next[id] = _copy(item);
+      final cached = _observed[type]?[id];
+      next[id] = cached != null && _same(cached, item) ? cached : _copy(item);
     }
-    final previous = _observed[type] ?? <String, Map<String, Object?>>{};
+    var previous = <String, Map<String, Object?>>{};
     final edits = <String, Map<String, Object?>?>{};
-    for (final id in {...previous.keys, ...next.keys}) {
-      if (canonicalJson(previous[id]) != canonicalJson(next[id])) {
-        edits[id] = next[id];
-      }
-    }
-    _observed[type] = next;
+    String? attempted;
     return db
         .transaction(() async {
+          // A queued save must diff against the last successful transaction.
+          // An earlier optimistic save may have failed while this one waited.
+          previous = _observed[type] ?? {};
+          for (final entry in next.entries) {
+            if (!_same(previous[entry.key], entry.value)) {
+              edits[entry.key] = entry.value;
+            }
+          }
+          for (final id in previous.keys) {
+            if (!next.containsKey(id)) edits[id] = null;
+          }
           for (final edit in edits.entries) {
+            attempted = edit.key;
             await _writeOne(
               type,
               edit.key,
@@ -109,6 +156,7 @@ class DriftEntityRepository {
               base: previous[edit.key],
             );
           }
+          _observed[type] = next;
         })
         .catchError((Object error) async {
           if (identical(_observed[type], next)) {
@@ -120,6 +168,7 @@ class DriftEntityRepository {
               database: db,
             );
             for (final edit in edits.entries) {
+              if (edit.key != attempted) continue;
               final remote = await store.readCurrent(type, edit.key);
               if (remote == null) {
                 continue;
