@@ -1,3 +1,7 @@
+import 'package:raha_life/core/persistence/drift_entity_repository.dart';
+import 'package:raha_life/features/entertainment/entertainment_screen.dart';
+import 'package:raha_life/core/localization/locale_formatters.dart';
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'package:raha_life/features/dashboard/presentation/today_screen.dart';
 import 'package:raha_life/features/sync/presentation/sync_controller.dart';
 import 'package:raha_life/features/mininote/desk.dart';
@@ -29,17 +33,27 @@ import 'package:raha_life/features/medication/domain/medication_plan.dart';
 import 'package:raha_life/features/home/presentation/home_controller.dart';
 import 'package:raha_life/core/widgets/module_band.dart';
 
+class _MediaFixture extends Fake implements DriftEntityRepository {
+  @override
+  Future<List<Map<String, Object?>>> loadAll(
+      String type, {bool includeArchived = false}) async => [
+    {'id': 'demo', 'kind': 'series', 'title': 'سفر در طبیعت', 'season': 1,
+      'total': 10, 'progress': 3, 'status': 'doing', 'url': 'https://example.org/'},
+  ];
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final dark in [false, true]) {
-    for (final page in const [
-      TodayScreen(),
-      DeskScreen(),
-      CalendarScreen(),
-      NotesScreen(),
-      ProjectsScreen(),
-      MedicationScreen(),
-      FinanceScreen(),
+    for (final page in [
+      EntertainmentScreen(repository: _MediaFixture()),
+      const TodayScreen(),
+      const DeskScreen(),
+      const CalendarScreen(),
+      const NotesScreen(),
+      const ProjectsScreen(),
+      const MedicationScreen(),
+      const FinanceScreen(),
     ]) {
       testWidgets('${page.runtimeType} large text, dark=$dark', (tester) async {
         await tester.runAsync(() async {
@@ -135,10 +149,11 @@ void main() {
           expect(find.text('مسیر روز'), findsOneWidget);
         } else if (page is DeskScreen) {
           expect(find.text('ثبت سریع'), findsOneWidget);
-        } else if (page is! CalendarScreen) {
+        } else if (page is! CalendarScreen && page is! EntertainmentScreen) {
           expect(find.byType(ModuleBand), findsOneWidget);
         }
-        if (capture) {
+        Future<void> snapshot(String name) async {
+          if (!capture) return;
           await tester.runAsync(() async {
             final image =
                 await (boundary.currentContext!.findRenderObject()!
@@ -148,12 +163,26 @@ void main() {
               format: ui.ImageByteFormat.png,
             );
             await File(
-              'build/${page.runtimeType}-$dark.png',
+              'build/$name-$dark.png',
             ).writeAsBytes(bytes!.buffer.asUint8List());
             image.dispose();
           });
         }
-        if (page is DeskScreen) {
+        await snapshot(page.runtimeType.toString());
+        if (page is TodayScreen) {
+          expect(tester.getTopLeft(find.text('مسیر روز')).dy,
+              greaterThan(tester.getTopLeft(find.text('برنامهٔ روز')).dy));
+          final footer = find.text('ساخت اولین پشتیبان');
+          await tester.scrollUntilVisible(footer, 370,
+              scrollable: find.byType(Scrollable).first);
+          await tester.pumpAndSettle();
+          expect(find.text('مرکز همگام‌سازی'), findsOneWidget);
+          final grid = find.ancestor(of: footer, matching: find.byType(ActionGrid));
+          final buttons = find.descendant(of: grid, matching: find.byType(OutlinedButton));
+          expect(buttons, findsNWidgets(2));
+          expect(tester.getSize(buttons.first), tester.getSize(buttons.last));
+          await snapshot('HomeFooterScreen');
+        } else if (page is DeskScreen) {
           await tester.tap(find.text('چک‌لیست'));
           await tester.pumpAndSettle();
           await tester.enterText(find.byType(TextField), 'برنامه هفته\nطراحی\nاجرا');
@@ -162,6 +191,14 @@ void main() {
           final scope = ProviderScope.containerOf(tester.element(find.byType(DeskScreen)), listen: false);
           expect(scope.read(projectsProvider).last.checklist, hasLength(2));
           expect(tester.takeException(), isNull);
+        } else if (page is EntertainmentScreen) {
+          expect(find.text('سفر در طبیعت'), findsOneWidget);
+          await tester.tap(find.text('پادکست'));
+          await tester.pumpAndSettle();
+          expect(find.text('سفر در طبیعت'), findsNothing);
+          await tester.tap(find.text('همه'));
+          await tester.pumpAndSettle();
+          expect(find.text('سفر در طبیعت'), findsOneWidget);
         } else if (page is CalendarScreen) {
           String title() => tester.widget<Text>(find.byKey(const ValueKey('calendar-date'))).data!;
           Future<void> tap(Finder f) async {
@@ -185,12 +222,17 @@ void main() {
           expect(title(), contains('فوریه'));
           await tap(find.byKey(const ValueKey('calendar-year')));
           expect(find.text('انتخاب سال'), findsOneWidget);
+          final nextYear = localizeDigits(DateTime.now().year + 1, locale);
+          await tap(find.descendant(of: find.byType(AlertDialog), matching: find.text(nextYear)));
+          expect(title(), contains(nextYear));
+          await tap(find.byKey(const ValueKey('calendar-year')));
           await tap(find.text('لغو'));
+          expect(title(), contains(nextYear));
           await tap(find.text('ماهانه'));
           expect(title(), contains('فوریه'));
           expect((await SharedPreferences.getInstance()).getString('calendar.display.system'), 'gregorian');
           expect(tester.takeException(), isNull);
-        } else if (page is! FinanceScreen && page is! TodayScreen) {
+        } else if (page is! FinanceScreen) {
           await tester.ensureVisible(find.byType(ModuleBand));
           await tester.pumpAndSettle();
           await tester.tap(find.byType(ModuleBand));
