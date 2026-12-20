@@ -45,6 +45,10 @@ jobs:
               exit 1
             fi
           done
+          if [[ "${cert,,}" != "$(cat tool/android_release_cert.sha256)" ]]; then
+            echo "::error::Release certificate differs from the permanent Raha Life signer."
+            exit 1
+          fi
           if [[ ! "$cert" =~ ^[0-9A-Fa-f]{64}$ ]]; then
             echo "::error::Android release blocked: pin the existing APK certificate in RAHA_ANDROID_RELEASE_CERT_SHA256."
             exit 1

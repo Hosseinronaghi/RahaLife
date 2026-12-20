@@ -24,6 +24,9 @@ def main():
         if not shutil.which(tool):
             parser.error(f'Missing Android SDK tool: {tool}')
     expected = certificate(args.previous)
+    pin = Path(__file__).with_name('android_release_cert.sha256').read_text().strip()
+    if expected != {pin}:
+        parser.error('Previous APK is not from the permanent 4030 signing lineage.')
     for path in (args.previous, args.unsigned):
         if manifest('application-id', path) != 'com.raha.raha_life':
             parser.error('Unexpected package ID.')

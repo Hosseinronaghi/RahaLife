@@ -47,14 +47,14 @@ Previously examined development APKs have distinct signer fingerprints. Compare 
 | dev.6 | 1ab55308dd0dd8dd3a7b94c789b4e815219dfcfba0a281f48ccf70f85b4f35fe |
 | dev.7 | 1442bbdd615716c2b608e7de8deff64480453643d2226ab08559dd946afa4fad |
 
-## New signing lineage starting with build 4029
+## Permanent distribution key from build 4030
 
-Only for a deliberately new installation lineage. Old APKs with other signatures cannot be updated in place. Keep their encrypted data backup and recovery password safe before migration. Never uninstall the only working copy of the user's data.
+Package com.raha.raha_life. Use the existing encrypted PKCS12 backup with alias rahalife for every future update. The public fingerprint in tool/android_release_cert.sha256 must match the installed 4030 certificate. Never generate a replacement. Preserve two offline copies and store the password separately in a password manager.
 
-Use JDK 17, Python 3 and GitHub CLI on a trusted workstation. Authenticate GitHub CLI with access to RahaLife Actions secrets and variables. Keep a random password of at least 24 characters (letters, digits, underscore or hyphen) in a password manager. Select existing private directories outside Git on separate devices. From the repository root on Windows run once
+To optionally register this existing key in GitHub Actions, use a trusted workstation with JDK 17+, Python and authenticated GitHub CLI. Run the following command only once. The helper checks the pin and refuses to replace existing Actions credentials.
 
 ```powershell
-py tool/setup_android_signing.py "$HOME\RahaLife-release.p12" "E:\RahaLife-release.p12" --configure-github
+py tool/setup_android_signing.py "$HOME\RahaLife-4030.p12" --configure-github
 ```
 
-The optional flag sends the verified key and credentials via GitHub CLI to the repository Actions secrets and records the public certificate fingerprint. Without it only the local encrypted key and backup are created. Store the printed SHA-256 separately. Alias is rahalife. If GitHub configuration fails after creation, retain both files and complete the missing settings using the same key. Never regenerate. Run the normal release workflow from trusted source for future releases.
+For offline signing use tool/sign_offline_android.py with the signed 4030 or later APK, the new unsigned input, the same private backup, a fresh output path and --alias rahalife. Retain the package ID and increase versionCode. Do not distribute unsigned artifacts. Do not uninstall a legacy installation without first verifying a portable data backup.

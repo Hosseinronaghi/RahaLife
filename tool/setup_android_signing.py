@@ -1,4 +1,4 @@
-"""One-time, local Raha Life key setup. Never run on a CI worker."""
+"""Register the existing Raha Life key only. Never run on a CI worker."""
 import argparse
 import base64
 import getpass
@@ -64,26 +64,20 @@ def prepare(primary, backup, password):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('primary', type=Path)
-    parser.add_argument('backup', type=Path)
     parser.add_argument('--configure-github', action='store_true',
                         help=f'Install signing credentials into {REPO} Actions secrets')
     args = parser.parse_args()
     if os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'):
         parser.error('Use a trusted local workstation.')
     os.umask(0o077)
-    primary, backup = args.primary.resolve(), args.backup.resolve()
-    for path in (primary, backup):
-        if not path.parent.is_dir() or any((d / '.git').exists() for d in path.parents):
-            parser.error('Choose existing private directories outside Git.')
-    if primary.parent == backup.parent:
-        parser.error('Use a separate backup location.')
-    if args.configure_github:
-        inventory()
-    password = getpass.getpass('New password saved in your password manager: ')
-    if password != getpass.getpass('Repeat password: '):
-        parser.error('Passwords differ.')
-    digest = prepare(primary, backup, password)
-    print('Both copies verified. Keep both. Certificate SHA-256:', digest)
+    primary = args.primary.resolve()
+    if not primary.is_file() or any((d / '.git').exists() for d in primary.parents):
+        parser.error('Choose the existing 4030 keystore outside Git.')
+    digest = Path(__file__).with_name('android_release_cert.sha256').read_text().strip()
+    password = getpass.getpass('Existing Raha Life keystore password: ')
+    os.environ[STORE] = password
+    check_key(primary, ALIAS, digest, ci=True)
+    print('Verified existing certificate:', digest)
     if args.configure_github:
         inventory()
         os.environ.pop(STORE, None)
