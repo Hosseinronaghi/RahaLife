@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import '../../core/domain/money.dart';
 import '../finance/presentation/finance_screen.dart'
     show financeCategoryLabel, financeCurrencyLabel;
@@ -25,6 +26,7 @@ class InsightsScreen extends ConsumerStatefulWidget {
 }
 
 class _InsightsState extends ConsumerState<InsightsScreen> {
+  static const periods = [7, 30, 90, 365];
   int days = 30;
   String? account;
   @override
@@ -84,18 +86,11 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Wrap(
-            spacing: 10,
-            children: [
-              for (final n in [7, 30, 90, 365])
-                ChoiceChip(
-                  label: Text(
-                    '${localizedNumber(n, Localizations.localeOf(c))} ${tr(c, 'روز', 'days')}',
-                  ),
-                  selected: days == n,
-                  onSelected: (_) => setState(() => days = n),
-                ),
-            ],
+          EqualTabs(
+            labels: [for (final n in periods)
+              '${localizedNumber(n, Localizations.localeOf(c))} ${tr(c, 'روز', 'days')}'],
+            current: periods.indexOf(days),
+            onTap: (i) => setState(() => days = periods[i]),
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(

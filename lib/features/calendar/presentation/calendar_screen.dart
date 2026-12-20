@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import '../../../core/widgets/module_band.dart';
 import 'package:go_router/go_router.dart';
 
@@ -125,13 +126,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final periods = [l10n.calendarMonth, l10n.calendarWeek, l10n.calendarDay];
     return Scaffold(
       appBar: AppBar(title: Text(l10n.calendar), actions: [
+        IconButton.filled(
+          tooltip: l10n.quickAdd,
+          onPressed: () => showQuickAdd(context, initialDate: selected),
+          icon: const Icon(Icons.add_rounded),
+        ),
         TextButton(onPressed: () => select(today), child: Text(fa ? 'امروز' : 'Today')),
       ]),
       body: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Column(children: [
           Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: _Tabs(labels: periods, current: view.index,
+            child: EqualTabs(labels: periods, current: view.index,
               onTap: (i) => setState(() => view = _CalendarView.values[i]))),
           Expanded(child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
@@ -152,7 +158,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ]),
               ),
               const SizedBox(height: 12),
-              _Tabs(labels: [for (final cal in CalendarSystem.values) cal.label(fa)],
+              EqualTabs(labels: [for (final cal in CalendarSystem.values) cal.label(fa)],
                   current: system.index, onTap: (i) => choose(CalendarSystem.values[i])),
               const SizedBox(height: 12),
               Card(child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
@@ -165,13 +171,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       key: const ValueKey('calendar-month'),
                       onPressed: () => pick(false),
                       style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                      child: Text(system.monthName(part.month, fa), textAlign: TextAlign.center),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Row(children: [
+                        Text(system.monthName(part.month, fa)),
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                      ])),
                     )),
                     Expanded(child: TextButton(
                       key: const ValueKey('calendar-year'),
                       onPressed: () => pick(true),
                       style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                      child: Text(localizeDigits(part.year, locale)),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Row(children: [
+                        Text(localizeDigits(part.year, locale)),
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                      ])),
                     )),
                     IconButton(tooltip: fa ? 'بعدی' : 'Next',
                         onPressed: !selected.isBefore(last) ? null : () => select(step(1)),
@@ -199,37 +211,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           )),
         ]),
       )),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => showQuickAdd(context, initialDate: selected),
-        child: const Icon(Icons.add_rounded),
-      ),
-    );
-  }
-}
-
-class _Tabs extends StatelessWidget {
-  const _Tabs({required this.labels, required this.current, required this.onTap});
-  final List<String> labels;
-  final int current;
-  final ValueChanged<int> onTap;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(18)),
-      child: Row(children: [
-        for (var i = 0; i < labels.length; i++)
-          Expanded(child: Semantics(selected: current == i, child: TextButton(
-            onPressed: () => onTap(i),
-            style: TextButton.styleFrom(
-              backgroundColor: current == i ? colors.primary : Colors.transparent,
-              foregroundColor: current == i ? colors.onPrimary : colors.onSurface,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-            ),
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i])),
-          ))),
-      ]),
     );
   }
 }

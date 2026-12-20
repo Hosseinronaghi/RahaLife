@@ -101,6 +101,7 @@ class _DeskState extends ConsumerState<DeskScreen> {
     final pinned = ref.watch(notesProvider)
         .where((n) => n.pinned && !n.archived).take(5).toList();
     final locked = saving || retry;
+    const kinds = ['note', 'task', 'list'];
     return Scaffold(
       appBar: AppBar(
         title: Text(t('میز کار', 'Workspace')),
@@ -117,15 +118,11 @@ class _DeskState extends ConsumerState<DeskScreen> {
             child: Padding(padding: const EdgeInsets.all(16), child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(spacing: 8, children: [
-                  for (final k in [
-                    ('note', t('یادداشت', 'Note')),
-                    ('task', t('امور امروز', 'Task today')),
-                    ('list', t('چک‌لیست', 'Checklist')),
-                  ])
-                    ChoiceChip(label: Text(k.$2), selected: kind == k.$1,
-                      onSelected: locked ? null : (_) => setState(() => kind = k.$1)),
-                ]),
+                EqualTabs(
+                  labels: [t('یادداشت', 'Note'), t('امور امروز', 'Task today'), t('چک‌لیست', 'Checklist')],
+                  current: kinds.indexOf(kind),
+                  onTap: locked ? null : (i) => setState(() => kind = kinds[i]),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: text, minLines: 2, maxLines: 7, readOnly: locked,

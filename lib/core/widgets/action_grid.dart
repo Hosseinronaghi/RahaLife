@@ -60,3 +60,46 @@ class ButtonRows extends StatelessWidget {
     ]);
   });
 }
+
+/// Short selections stay centered. Long filters scroll in equal-width cells.
+class EqualTabs extends StatelessWidget {
+  const EqualTabs({required this.labels, required this.current, required this.onTap, super.key});
+  final List<String> labels;
+  final int current;
+  final ValueChanged<int>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget tab(int index) {
+      final selected = current == index;
+      return Semantics(selected: selected, child: TextButton(
+        onPressed: onTap == null ? null : () => onTap!(index),
+        style: TextButton.styleFrom(
+          backgroundColor: selected ? colors.primary : Colors.transparent,
+          foregroundColor: selected ? colors.onPrimary : colors.onSurface,
+          disabledForegroundColor: selected ? colors.onPrimary : colors.onSurfaceVariant,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+        ),
+        child: FittedBox(fit: BoxFit.scaleDown, child: Text(labels[index])),
+      ));
+    }
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: labels.length <= 4
+          ? Row(children: [
+              for (var i = 0; i < labels.length; i++) Expanded(child: tab(i)),
+            ])
+          : SizedBox(height: 48, child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemExtent: 100 * MediaQuery.textScalerOf(context).scale(14) / 14,
+              itemCount: labels.length,
+              itemBuilder: (_, i) => tab(i),
+            )),
+    );
+  }
+}

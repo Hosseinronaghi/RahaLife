@@ -106,27 +106,15 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     ),
                   ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  height: 42,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      ChoiceChip(
-                        label: Text(l10n.all),
-                        selected: filter == null,
-                        onSelected: (_) => setState(() => filter = null),
-                      ),
-                      const SizedBox(width: 8),
-                      for (final type in FinanceTransactionType.values) ...[
-                        ChoiceChip(
-                          label: Text(financeTypeLabel(l10n, type)),
-                          selected: filter == type,
-                          onSelected: (_) => setState(() => filter = type),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
+                EqualTabs(
+                  labels: [
+                    l10n.all,
+                    for (final type in FinanceTransactionType.values)
+                      financeTypeLabel(l10n, type),
+                  ],
+                  current: (filter?.index ?? -1) + 1,
+                  onTap: (i) => setState(() =>
+                      filter = i == 0 ? null : FinanceTransactionType.values[i - 1]),
                 ),
                 const SizedBox(height: 14),
                 if (transactions.isEmpty)

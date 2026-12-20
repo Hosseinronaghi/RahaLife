@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -217,21 +218,12 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
               ),
             ),
           ),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final kind in _SearchKind.values) ...[
-                  ChoiceChip(
-                    label: Text(_kindLabel(l10n, kind)),
-                    selected: filter == kind,
-                    onSelected: (_) => setState(() => filter = kind),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: EqualTabs(
+              labels: [for (final kind in _SearchKind.values) _kindLabel(l10n, kind)],
+              current: filter.index,
+              onTap: (i) => setState(() => filter = _SearchKind.values[i]),
             ),
           ),
           const SizedBox(height: 8),
