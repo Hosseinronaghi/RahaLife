@@ -56,12 +56,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: flutter test
 
-      - name: Render offline workspace in both themes
-        if: github.ref == 'refs/heads/review/rahalife-4030'
-        run: flutter test --dart-define=CAPTURE_MODULES=true test/module_layout_test.dart --plain-name DeskScreen
+      - name: Render app screens in both themes
+        if: github.ref == 'refs/heads/review/rahalife-4031'
+        run: flutter test --dart-define=CAPTURE_MODULES=true test/module_layout_test.dart
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/review/rahalife-4030'
+        if: github.ref == 'refs/heads/review/rahalife-4031'
         with:
-          name: Workspace-4030-UI
-          path: build/DeskScreen-*.png
+          name: RahaLife-4031-UI
+          path: build/*Screen-*.png
           if-no-files-found: error

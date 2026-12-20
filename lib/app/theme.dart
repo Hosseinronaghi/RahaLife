@@ -30,7 +30,10 @@ ThemeData _buildTheme({
   final colorScheme = ColorScheme.fromSeed(
     seedColor: seedColor,
     brightness: brightness,
-    surface: isDark ? const Color(0xFF191D1C) : const Color(0xFFF7F8F6),
+    surface: Color.alphaBlend(
+      seedColor.withValues(alpha: isDark ? .065 : .036),
+      isDark ? const Color(0xFF161718) : const Color(0xFFFBFBFC),
+    ),
   );
   final base = ThemeData(
     useMaterial3: true,
@@ -71,10 +74,14 @@ ThemeData _buildTheme({
       color: colorScheme.onSurface,
     ),
     titleLarge: textTheme.titleLarge?.copyWith(
+      fontSize: 20,
+      height: 1.35,
       color: colorScheme.onSurface,
       fontWeight: FontWeight.w700,
     ),
     titleMedium: textTheme.titleMedium?.copyWith(
+      fontSize: 16,
+      height: 1.35,
       color: colorScheme.onSurface,
       fontWeight: FontWeight.w700,
     ),
@@ -105,6 +112,11 @@ ThemeData _buildTheme({
     alpha: isDark ? 0.7 : 0.8,
   );
 
+  const buttonSize = Size(48, 48);
+  const buttonPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);
+  final controlShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(RahaRadius.control),
+  );
   return base.copyWith(
     textTheme: resolvedTextTheme,
     primaryTextTheme: resolvedTextTheme,
@@ -138,6 +150,8 @@ ThemeData _buildTheme({
       ),
     ),
     listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      horizontalTitleGap: 12,
       textColor: colorScheme.onSurface,
       iconColor: colorScheme.onSurfaceVariant,
       subtitleTextStyle: resolvedTextTheme.bodyMedium?.copyWith(
@@ -212,8 +226,8 @@ ThemeData _buildTheme({
         backgroundColor: colorScheme.primary,
         disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.38),
         disabledBackgroundColor: colorScheme.onSurface.withValues(alpha: 0.12),
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        minimumSize: buttonSize,
+        padding: buttonPadding,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(RahaRadius.control),
         ),
@@ -223,8 +237,8 @@ ThemeData _buildTheme({
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: colorScheme.primary,
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        minimumSize: buttonSize,
+        padding: buttonPadding,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(RahaRadius.control),
         ),
@@ -232,10 +246,25 @@ ThemeData _buildTheme({
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: colorScheme.primary),
+      style: TextButton.styleFrom(
+        minimumSize: buttonSize,
+        padding: buttonPadding,
+        shape: controlShape,
+        foregroundColor: colorScheme.primary,
+        textStyle: resolvedTextTheme.labelLarge,
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        minimumSize: buttonSize,
+        padding: buttonPadding,
+        shape: controlShape,
+        textStyle: resolvedTextTheme.labelLarge,
+      ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(buttonSize),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(RahaRadius.control),
@@ -277,6 +306,7 @@ ThemeData _buildTheme({
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(buttonSize),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? colorScheme.onSecondaryContainer

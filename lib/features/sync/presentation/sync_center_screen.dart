@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'sync_quarantine_sheet.dart';
 import 'restore_preview_dialog.dart';
 
@@ -746,10 +747,7 @@ class SyncCenterScreen extends ConsumerWidget {
                       ? notifier.setAutoBackup
                       : null,
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
+                ButtonRows(children: [
                     FilledButton.icon(
                       onPressed: busy
                           ? null
@@ -913,10 +911,7 @@ class SyncCenterScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
+                ButtonRows(children: [
                     FilledButton.icon(
                       onPressed: busy
                           ? null
@@ -1292,10 +1287,7 @@ class SyncCenterScreen extends ConsumerWidget {
                   ),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
+                    child: ButtonRows(children: [
                         FilledButton.tonalIcon(
                           onPressed: busy
                               ? null
@@ -1368,10 +1360,7 @@ class SyncCenterScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
+                ButtonRows(children: [
                     OutlinedButton.icon(
                       onPressed: busy
                           ? null
@@ -1728,10 +1717,7 @@ class _ConnectionTile extends StatelessWidget {
           ),
           if (busy) const LinearProgressIndicator(),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
+          ButtonRows(children: [
               TextButton.icon(
                 onPressed: busy ? null : onTest,
                 icon: const Icon(Icons.wifi_tethering_rounded),

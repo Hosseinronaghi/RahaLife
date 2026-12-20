@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -87,8 +88,9 @@ class SettingsScreen extends ConsumerWidget {
             title: l10n.accentColor,
             icon: Icons.palette_outlined,
             child: Wrap(
-              spacing: 14,
-              runSpacing: 14,
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 12,
               children: [
                 for (final choice in AccentChoice.values)
                   _AccentButton(
@@ -224,10 +226,7 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 Text(l10n.notificationsPermissionHint),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
+                ButtonRows(children: [
                     OutlinedButton.icon(
                       onPressed: () async {
                         final messenger = ScaffoldMessenger.of(context);
@@ -356,14 +355,17 @@ class _AccentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
+    label: Localizations.localeOf(context).languageCode == 'fa'
+        ? const ['زمردی', 'آبی', 'بنفش', 'نارنجی', 'سبز مریم‌گلی', 'آبی خاکستری', 'صورتی', 'شنی', 'سبزآبی'][choice.index]
+        : choice.name,
     selected: selected,
     child: InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        width: 54,
-        height: 54,
+        width: 52,
+        height: 52,
         decoration: BoxDecoration(
           color: choice.color,
           borderRadius: BorderRadius.circular(18),
@@ -373,16 +375,9 @@ class _AccentButton extends StatelessWidget {
                 : Colors.transparent,
             width: 3,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: choice.color.withValues(alpha: 0.25),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
-            ),
-          ],
         ),
         child: selected
-            ? const Icon(Icons.check_rounded, color: Colors.white)
+            ? Icon(Icons.check_rounded, color: choice.color.computeLuminance() > .179 ? Colors.black : Colors.white)
             : null,
       ),
     ),

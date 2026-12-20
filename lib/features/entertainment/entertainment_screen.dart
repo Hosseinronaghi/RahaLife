@@ -1,3 +1,4 @@
+import '../../core/widgets/action_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -394,22 +395,22 @@ class _EntertainmentState extends State<EntertainmentScreen> {
                     hintText: t('عنوان، مجموعه یا یادداشت', 'Title, collection or notes')),
                 onChanged: (v) => setState(() => query = normalizeSearch(v)),
               ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: Text(t('همه', 'All')),
-                    selected: filter == 'all',
-                    onSelected: (_) => setState(() => filter = 'all'),
-                  ),
-                  for (final k in kinds.entries)
-                    ChoiceChip(
-                      label: Text(label(k.value)),
-                      selected: filter == k.key,
-                      onSelected: (_) => setState(() => filter = k.key),
-                    ),
-                ],
-              ),
+              const SizedBox(height: 12),
+              ActionGrid([
+                actionItem(t('همه', 'All'), Icons.apps, () => setState(() => filter = 'all'), selected: filter == 'all'),
+                for (final k in kinds.entries)
+                  actionItem(label(k.value), switch (k.key) {
+                    'film' => Icons.movie_outlined,
+                    'series' => Icons.live_tv,
+                    'book' => Icons.menu_book_outlined,
+                    'game' => Icons.sports_esports_outlined,
+                    'outing' => Icons.park_outlined,
+                    'music' => Icons.music_note_outlined,
+                    'podcast' => Icons.podcasts,
+                    _ => Icons.more_horiz,
+                  }, () => setState(() => filter = k.key), selected: filter == k.key),
+              ], columns: 6, compact: true),
+              const SizedBox(height: 16),
               if (error.isNotEmpty)
                 TextButton(onPressed: refresh, child: Text(error)),
               if (visible.isEmpty && error.isEmpty)
@@ -421,6 +422,7 @@ class _EntertainmentState extends State<EntertainmentScreen> {
               final total = item['total'];
               final progress = item['progress'] ?? 0;
               return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
                   child: Column(
                     children: [
                       ListTile(
@@ -438,54 +440,25 @@ class _EntertainmentState extends State<EntertainmentScreen> {
                       ),
                       if (progress is int && total is int && total > 0)
                         LinearProgressIndicator(value: (progress / total).clamp(0.0, 1.0).toDouble()),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          TextButton.icon(
-                            onPressed: () => Navigator.of(c).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => FilesScreen(
-                                  entityType: 'entertainment',
-                                  entityId: item['id'].toString(),
-                                ),
-                              ),
-                            ),
-                            icon: const Icon(Icons.attach_file),
-                            label: Text(t('فایل و صدا', 'Files and voice')),
-                          ),
+                      Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                        child: ActionGrid([
+                          actionItem(t('فایل و صدا', 'Files and voice'), Icons.attach_file,
+                              () => Navigator.of(c).push(MaterialPageRoute<void>(
+                                builder: (_) => FilesScreen(entityType: 'entertainment', entityId: item['id'].toString()),
+                              ))),
                           if (item['url']?.toString().isNotEmpty ?? false)
-                            TextButton.icon(
-                              onPressed: () async {
-                                final u = Uri.tryParse(item['url'].toString());
-                                if (u == null ||
-                                    u.scheme != 'https' ||
-                                    u.host.isEmpty) {
-                                  return;
-                                }
-                                try {
-                                  await launchUrl(
-                                    u,
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(
-                                      () => error = t(
-                                        'پیوند باز نشد.',
-                                        'Could not open link.',
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              icon: const Icon(Icons.open_in_new),
-                              label: Text(t('بازکردن پیوند', 'Open link')),
-                            ),
-                          IconButton(
-                            onPressed: () => remove(item),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
+                            actionItem(t('پیوند', 'Open link'), Icons.open_in_new, () async {
+                              final uri = Uri.tryParse(item['url'].toString());
+                              if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
+                              try {
+                                if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+                              } catch (_) {
+                                // Keep the list visible and offer retry below.
+                              }
+                              if (mounted) setState(() => error = t('پیوند باز نشد.', 'Could not open link.'));
+                            }),
+                          actionItem(t('حذف', 'Delete'), Icons.delete_outline, () => remove(item)),
+                        ], compact: true, columns: 3),
                       ),
                     ],
                   ),

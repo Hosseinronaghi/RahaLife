@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import '../../../core/widgets/module_band.dart';
 import '../../../core/domain/money.dart';
 import '../../../core/widgets/retained_popup.dart';
@@ -617,10 +618,7 @@ Future<void> showFinanceForm(
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
+                    ButtonRows(children: [
                         OutlinedButton.icon(
                           onPressed: () async {
                             final selected = await showDatePicker(

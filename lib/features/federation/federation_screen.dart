@@ -1,3 +1,4 @@
+import '../../core/widgets/action_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -336,9 +337,7 @@ class _FederationState extends State<FederationScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          children: [
+        ButtonRows(children: [
             FilledButton(
               onPressed: busy ? null : () => run(connect),
               child: Text(t('اتصال / تازه‌سازی', 'Connect / refresh')),
@@ -413,9 +412,7 @@ class _FederationState extends State<FederationScreen> {
               ),
             ),
           ),
-          Wrap(
-            spacing: 8,
-            children: [
+          ButtonRows(children: [
               TextButton(
                 onPressed: busy
                     ? null

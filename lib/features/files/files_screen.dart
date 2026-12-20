@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -155,10 +156,7 @@ class _FilesState extends State<FilesScreen> {
         : ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                children: [
+              ButtonRows(children: [
                   FilledButton.icon(
                     onPressed: busy ? null : () => add(),
                     icon: const Icon(Icons.upload_file),

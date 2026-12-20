@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -157,10 +158,7 @@ Future<void> showShoppingListForm(BuildContext context, WidgetRef ref) async {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
+                  ButtonRows(children: [
                       OutlinedButton.icon(
                         onPressed: () async {
                           final selected = await showDatePicker(

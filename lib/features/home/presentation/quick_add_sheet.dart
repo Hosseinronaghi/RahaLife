@@ -1,3 +1,4 @@
+import 'package:raha_life/core/widgets/action_grid.dart';
 import 'birthday_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,22 +21,24 @@ Future<void> showAddEntry(
   BuildContext context,
   HomeEntryType type, {
   String? projectId,
+  DateTime? initialDate,
 }) => type == HomeEntryType.birthday
     ? showBirthdayForm(context)
     : showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => _AddEntrySheet(type: type, projectId: projectId),
+        builder: (_) => _AddEntrySheet(type: type, projectId: projectId, initialDate: initialDate),
       );
 
-Future<void> showQuickAdd(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showQuickAdd(BuildContext context, {DateTime? initialDate}) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  builder: (_) => const _QuickAddMenu(),
+  builder: (_) => _QuickAddMenu(initialDate),
 );
 
 class _QuickAddMenu extends ConsumerWidget {
-  const _QuickAddMenu();
+  const _QuickAddMenu(this.initialDate);
+  final DateTime? initialDate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -88,7 +91,7 @@ class _QuickAddMenu extends ConsumerWidget {
                         await navigatorContext.push('/notes/edit');
                         break;
                       default:
-                        await showAddEntry(navigatorContext, type);
+                        await showAddEntry(navigatorContext, type, initialDate: initialDate);
                         break;
                     }
                   },
@@ -125,7 +128,8 @@ class _QuickAddMenu extends ConsumerWidget {
 }
 
 class _AddEntrySheet extends ConsumerStatefulWidget {
-  const _AddEntrySheet({required this.type, this.projectId});
+  const _AddEntrySheet({required this.type, this.projectId, this.initialDate});
+  final DateTime? initialDate;
   final HomeEntryType type;
   final String? projectId;
 
@@ -141,7 +145,14 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
   final _relationshipController = TextEditingController();
-  DateTime _selectedDateTime = DateTime.now();
+  late DateTime _selectedDateTime;
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    final d = widget.initialDate ?? now;
+    _selectedDateTime = DateTime(d.year, d.month, d.day, now.hour, now.minute);
+  }
   AffairKind _affairKind = AffairKind.personal;
   AppointmentKind _appointmentKind = AppointmentKind.meeting;
   String? _personId;
@@ -169,8 +180,8 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
     final date = await showDatePicker(
       context: context,
       initialDate: _selectedDateTime,
-      firstDate: DateTime(1920),
-      lastDate: DateTime(2120),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200, 12, 31),
     );
     if (date == null) return;
     setState(
@@ -422,10 +433,7 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
                 ),
               ],
               const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
+              ButtonRows(children: [
                   OutlinedButton.icon(
                     onPressed: _selectDate,
                     icon: const Icon(Icons.calendar_today_rounded),

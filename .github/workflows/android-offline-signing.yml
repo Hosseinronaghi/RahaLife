@@ -2,7 +2,7 @@ name: Android ARM64 offline signing input
 on:
   workflow_dispatch:
   push:
-    branches: ['review/rahalife-4030']
+    branches: ['review/rahalife-4031']
     paths: ['lib/**', 'pubspec.yaml', '.github/workflows/android-offline-signing.yml']
 permissions:
   contents: read

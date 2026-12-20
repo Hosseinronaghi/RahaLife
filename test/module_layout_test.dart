@@ -1,3 +1,5 @@
+import 'package:raha_life/features/dashboard/presentation/today_screen.dart';
+import 'package:raha_life/features/sync/presentation/sync_controller.dart';
 import 'package:raha_life/features/mininote/desk.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -31,6 +33,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final dark in [false, true]) {
     for (final page in const [
+      TodayScreen(),
       DeskScreen(),
       CalendarScreen(),
       NotesScreen(),
@@ -60,6 +63,9 @@ void main() {
             key: boundary,
             child: ProviderScope(
               overrides: [
+                syncSettingsProvider.overrideWith(
+                  (ref) => SyncSettingsNotifier(boot: false),
+                ),
                 homeEntriesProvider.overrideWith(
                   (ref) => HomeEntriesNotifier(persistenceEnabled: false),
                 ),
@@ -125,9 +131,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        if (page is DeskScreen) {
+        if (page is TodayScreen) {
+          expect(find.text('مسیر روز'), findsOneWidget);
+        } else if (page is DeskScreen) {
           expect(find.text('ثبت سریع'), findsOneWidget);
-        } else {
+        } else if (page is! CalendarScreen) {
           expect(find.byType(ModuleBand), findsOneWidget);
         }
         if (capture) {
@@ -154,11 +162,42 @@ void main() {
           final scope = ProviderScope.containerOf(tester.element(find.byType(DeskScreen)), listen: false);
           expect(scope.read(projectsProvider).last.checklist, hasLength(2));
           expect(tester.takeException(), isNull);
-        } else if (page is! FinanceScreen) {
+        } else if (page is CalendarScreen) {
+          String title() => tester.widget<Text>(find.byKey(const ValueKey('calendar-date'))).data!;
+          Future<void> tap(Finder f) async {
+            await tester.tap(f);
+            await tester.pumpAndSettle();
+          }
+          final initial = title();
+          await tap(find.text('میلادی'));
+          final gregorian = title();
+          expect(gregorian, isNot(initial));
+          await tap(find.text('هفتگی'));
+          await tap(find.text('قمری'));
+          expect(title(), isNot(gregorian));
+          await tap(find.text('روزانه'));
+          await tap(find.text('شمسی'));
+          expect(title(), initial);
+          await tap(find.text('میلادی'));
+          await tap(find.byKey(const ValueKey('calendar-month')));
+          expect(find.text('انتخاب ماه'), findsOneWidget);
+          await tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('فوریه')));
+          expect(title(), contains('فوریه'));
+          await tap(find.byKey(const ValueKey('calendar-year')));
+          expect(find.text('انتخاب سال'), findsOneWidget);
+          await tap(find.text('لغو'));
+          await tap(find.text('ماهانه'));
+          expect(title(), contains('فوریه'));
+          expect((await SharedPreferences.getInstance()).getString('calendar.display.system'), 'gregorian');
+          expect(tester.takeException(), isNull);
+        } else if (page is! FinanceScreen && page is! TodayScreen) {
+          await tester.ensureVisible(find.byType(ModuleBand));
+          await tester.pumpAndSettle();
           await tester.tap(find.byType(ModuleBand));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         }
+        await tester.pumpWidget(const SizedBox.shrink());
       });
     }
   }

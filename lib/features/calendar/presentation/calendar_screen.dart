@@ -5,8 +5,8 @@ import '../../../core/notifications/agenda.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import 'package:shamsi_date/shamsi_date.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../domain/calendar_system.dart';
 
 import '../../../core/localization/locale_formatters.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -26,68 +26,72 @@ class CalendarScreen extends ConsumerStatefulWidget {
 }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
-  DateTime _anchor = DateTime.now();
-  DateTime _selected = DateTime.now();
-  _CalendarView _view = _CalendarView.month;
+  DateTime selected = DateUtils.dateOnly(DateTime.now());
+  _CalendarView view = _CalendarView.month;
+  CalendarSystem? choice;
+  static const pref = 'calendar.display.system';
+  static final first = DateTime(1900);
+  static final last = DateTime(2200, 12, 31);
+  bool get fa => Localizations.localeOf(context).languageCode == 'fa';
+  CalendarSystem get system => choice ?? (fa ? CalendarSystem.solar : CalendarSystem.gregorian);
 
-  bool get _isPersian => Localizations.localeOf(context).languageCode == 'fa';
-
-  void _move(int direction) {
-    setState(() {
-      switch (_view) {
-        case _CalendarView.month:
-          if (_isPersian) {
-            final current = Jalali.fromDateTime(_anchor).withDay(1);
-            _anchor = current.addMonths(direction).toDateTime();
-          } else {
-            _anchor = DateTime(_anchor.year, _anchor.month + direction, 1);
-          }
-          break;
-        case _CalendarView.week:
-          _anchor = _anchor.add(Duration(days: 7 * direction));
-          break;
-        case _CalendarView.day:
-          _anchor = _anchor.add(Duration(days: direction));
-          break;
-      }
-      _selected = _anchor;
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      final saved = CalendarSystem.values.where((v) => v.name == prefs.getString(pref)).firstOrNull;
+      if (mounted && choice == null && saved != null) setState(() => choice = saved);
     });
   }
 
-  String _headerLabel(Locale locale) {
-    if (_view == _CalendarView.day) return primaryDateLabel(_anchor, locale);
-    if (_view == _CalendarView.week) {
-      final start = _startOfWeek(_anchor);
-      final end = start.add(const Duration(days: 6));
-      return '${compactDualDate(start, locale)} — ${compactDualDate(end, locale)}';
-    }
-    if (_isPersian) {
-      final value = Jalali.fromDateTime(_anchor).withDay(1).formatter;
-      return localizeDigits('${value.mN} ${value.yyyy}', locale);
-    }
-    return DateFormat('MMMM y', 'en').format(_anchor);
+  Future<void> choose(CalendarSystem value) async {
+    setState(() => choice = value);
+    final prefs = await SharedPreferences.getInstance();
+    if (choice == value) await prefs.setString(pref, value.name);
   }
 
-  DateTime _startOfWeek(DateTime date) {
-    if (_isPersian) {
-      final weekDay = Jalali.fromDateTime(date).weekDay;
-      return DateTime(
-        date.year,
-        date.month,
-        date.day,
-      ).subtract(Duration(days: weekDay - 1));
-    }
-    return DateTime(
-      date.year,
-      date.month,
-      date.day,
-    ).subtract(Duration(days: date.weekday - 1));
+  void select(DateTime date) => setState(() {
+    selected = date.isBefore(first) ? first : date.isAfter(last) ? last : date;
+  });
+
+  DateTime step(int n) => view == _CalendarView.month
+      ? system.moveMonth(selected, n)
+      : shiftDay(selected, n * (view == _CalendarView.week ? 7 : 1));
+
+  Future<void> pick(bool year) async {
+    final active = system;
+    final part = active.parts(selected);
+    final start = year ? active.parts(first).year : 1;
+    final end = year ? active.parts(last).year : 12;
+    final current = year ? part.year : part.month;
+    final locale = Localizations.localeOf(context);
+    final result = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(year ? (fa ? 'انتخاب سال' : 'Choose year') : (fa ? 'انتخاب ماه' : 'Choose month')),
+        contentPadding: const EdgeInsets.all(16),
+        content: SizedBox(width: 380, height: 330,
+          child: _PickerGrid(
+            start: start, end: end, current: current,
+            label: (n) => year ? localizeDigits(n, locale) : active.monthName(n, fa),
+            enabled: (n) => year ||
+                (!active.date(part.year, n, 1).isAfter(last) &&
+                 !active.date(part.year, n, 31).isBefore(first)),
+          )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(AppLocalizations.of(c).cancel)),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    select(active.date(year ? result : part.year, year ? part.month : result, part.day));
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context);
+    final scheme = Theme.of(context).colorScheme;
     final original = ref.watch(effectiveHomeEntriesProvider);
     final specialized =
         (ref.watch(agendaProvider).valueOrNull ?? <AgendaItem>[]).where(
@@ -106,379 +110,233 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
     ];
 
-    final today = DateTime.now();
-    final remaining = entries
-        .where((e) => !e.completed && e.occursOn(today))
-        .length;
+
+    final today = DateUtils.dateOnly(DateTime.now());
+    final remaining = entries.where((e) => !e.completedOn(today) && e.occursOn(today)).length;
+    final part = system.parts(selected);
+    final week = (fa
+        ? const ['دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه','یکشنبه']
+        : const ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'])[selected.weekday - 1];
+    String formatted(CalendarSystem kind) {
+      final d = kind.parts(selected);
+      return localizeDigits('${d.day} ${kind.monthName(d.month, fa)} ${d.year}', locale);
+    }
+    final others = CalendarSystem.values.where((s) => s != system);
+    final periods = [l10n.calendarMonth, l10n.calendarWeek, l10n.calendarDay];
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.calendar)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
-        children: [
-          ModuleBand(
-            Area.calendar,
-            remaining,
-            'باقی‌ماندهٔ امروز',
-            'Remaining today',
-            action: () => setState(() {
-              _anchor = _selected = DateTime.now();
-              _view = _CalendarView.day;
-            }),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SegmentedButton<_CalendarView>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: _CalendarView.month,
-                  label: Text(l10n.calendarMonth),
-                  icon: const Icon(Icons.calendar_view_month_rounded),
-                ),
-                ButtonSegment(
-                  value: _CalendarView.week,
-                  label: Text(l10n.calendarWeek),
-                  icon: const Icon(Icons.view_week_rounded),
-                ),
-                ButtonSegment(
-                  value: _CalendarView.day,
-                  label: Text(l10n.calendarDay),
-                  icon: const Icon(Icons.view_day_rounded),
-                ),
-              ],
-              selected: {_view},
-              onSelectionChanged: (values) {
-                setState(() => _view = values.first);
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      IconButton.filledTonal(
-                        tooltip: l10n.previousMonth,
-                        onPressed: () => _move(-1),
-                        icon: const Icon(Icons.chevron_left_rounded),
-                      ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              _headerLabel(locale),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            if (_view == _CalendarView.month) ...[
-                              const SizedBox(height: 3),
-                              Text(
-                                _isPersian
-                                    ? localizeDigits(
-                                        DateFormat(
-                                          'yyyy/MM',
-                                          'en',
-                                        ).format(_anchor),
-                                        locale,
-                                      )
-                                    : secondaryDateLabel(_anchor, locale),
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: l10n.nextMonth,
-                        onPressed: () => _move(1),
-                        icon: const Icon(Icons.chevron_right_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  switch (_view) {
-                    _CalendarView.month => _MonthGrid(
-                      anchor: _anchor,
-                      selected: _selected,
-                      isPersian: _isPersian,
-                      entries: entries,
-                      onSelected: (date) => setState(() => _selected = date),
-                    ),
-                    _CalendarView.week => _WeekStrip(
-                      start: _startOfWeek(_anchor),
-                      selected: _selected,
-                      entries: entries,
-                      onSelected: (date) => setState(() => _selected = date),
-                    ),
-                    _CalendarView.day => _DayHero(date: _anchor),
-                  },
-                ],
+      appBar: AppBar(title: Text(l10n.calendar), actions: [
+        TextButton(onPressed: () => select(today), child: Text(fa ? 'امروز' : 'Today')),
+      ]),
+      body: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: _Tabs(labels: periods, current: view.index,
+              onTap: (i) => setState(() => view = _CalendarView.values[i]))),
+          Expanded(child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+            children: [
+              Container(
+                decoration: BoxDecoration(color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(22)),
+                padding: const EdgeInsets.all(16),
+                child: Column(children: [
+                  Text('$week ${formatted(system)}', key: const ValueKey('calendar-date'), textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(color: scheme.onPrimaryContainer)),
+                  const SizedBox(height: 8),
+                  Wrap(alignment: WrapAlignment.center, spacing: 16, runSpacing: 4, children: [
+                    for (final other in others)
+                      Text(formatted(other), style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: scheme.onPrimaryContainer)),
+                  ]),
+                ]),
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          _SelectedDayAgenda(
-            date: _view == _CalendarView.day ? _anchor : _selected,
-            entries: entries,
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.small(
-        onPressed: () => showQuickAdd(context),
+              const SizedBox(height: 12),
+              _Tabs(labels: [for (final cal in CalendarSystem.values) cal.label(fa)],
+                  current: system.index, onTap: (i) => choose(CalendarSystem.values[i])),
+              const SizedBox(height: 12),
+              Card(child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                child: Column(children: [
+                  Row(children: [
+                    IconButton(tooltip: fa ? 'قبلی' : 'Previous',
+                        onPressed: !selected.isAfter(first) ? null : () => select(step(-1)),
+                        icon: const Icon(Icons.chevron_left_rounded)),
+                    Expanded(child: TextButton(
+                      key: const ValueKey('calendar-month'),
+                      onPressed: () => pick(false),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      child: Text(system.monthName(part.month, fa), textAlign: TextAlign.center),
+                    )),
+                    Expanded(child: TextButton(
+                      key: const ValueKey('calendar-year'),
+                      onPressed: () => pick(true),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      child: Text(localizeDigits(part.year, locale)),
+                    )),
+                    IconButton(tooltip: fa ? 'بعدی' : 'Next',
+                        onPressed: !selected.isBefore(last) ? null : () => select(step(1)),
+                        icon: const Icon(Icons.chevron_right_rounded)),
+                  ]),
+                  if (view != _CalendarView.day)
+                    _Days(
+                      system: system, selected: selected, weekly: view == _CalendarView.week,
+                      entries: entries, onSelected: select, first: first, last: last,
+                    ),
+                ]),
+              )),
+              const SizedBox(height: 12),
+              _SelectedDayAgenda(date: selected, entries: entries),
+              const SizedBox(height: 12),
+              ModuleBand(Area.calendar, remaining, 'باقی‌ماندهٔ امروز', 'Remaining today',
+                action: () => setState(() {
+                  selected = DateUtils.dateOnly(DateTime.now());
+                  view = _CalendarView.day;
+                })),
+              Text(fa ? 'تاریخ قمری محاسباتی است و ممکن است با رؤیت هلال یک روز تفاوت داشته باشد.'
+                  : 'Civil Hijri dates may differ from moon sightings by a day.',
+                  textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          )),
+        ]),
+      )),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => showQuickAdd(context, initialDate: selected),
         child: const Icon(Icons.add_rounded),
       ),
     );
   }
 }
 
-class _MonthGrid extends StatelessWidget {
-  const _MonthGrid({
-    required this.anchor,
-    required this.selected,
-    required this.isPersian,
-    required this.entries,
-    required this.onSelected,
-  });
-
-  final DateTime anchor;
-  final DateTime selected;
-  final bool isPersian;
-  final List<HomeEntry> entries;
-  final ValueChanged<DateTime> onSelected;
-
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.labels, required this.current, required this.onTap});
+  final List<String> labels;
+  final int current;
+  final ValueChanged<int> onTap;
   @override
   Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context);
-    late final int offset;
-    late final int days;
-    late final DateTime Function(int day) dateForDay;
-    if (isPersian) {
-      final first = Jalali.fromDateTime(anchor).withDay(1);
-      offset = first.weekDay - 1;
-      days = first.monthLength;
-      dateForDay = (day) => Jalali(first.year, first.month, day).toDateTime();
-    } else {
-      final first = DateTime(anchor.year, anchor.month, 1);
-      offset = first.weekday - 1;
-      days = DateUtils.getDaysInMonth(anchor.year, anchor.month);
-      dateForDay = (day) => DateTime(anchor.year, anchor.month, day);
-    }
-    final labels = isPersian
-        ? const ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
-        : List.generate(
-            7,
-            (index) => DateFormat(
-              'E',
-              'en',
-            ).format(DateTime(2024, 1, 1 + index)).substring(0, 1),
-          );
-    final cellCount = ((offset + days + 6) ~/ 7) * 7;
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                for (final label in labels)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.labelMedium,
-                      ),
-                    ),
-                  ),
-              ],
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [
+        for (var i = 0; i < labels.length; i++)
+          Expanded(child: Semantics(selected: current == i, child: TextButton(
+            onPressed: () => onTap(i),
+            style: TextButton.styleFrom(
+              backgroundColor: current == i ? colors.primary : Colors.transparent,
+              foregroundColor: current == i ? colors.onPrimary : colors.onSurface,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
             ),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisSpacing: 5,
-                crossAxisSpacing: 5,
-                childAspectRatio: 1.12,
-              ),
-              itemCount: cellCount,
-              itemBuilder: (context, index) {
-                final day = index - offset + 1;
-                if (day < 1 || day > days) return const SizedBox.shrink();
-                final date = dateForDay(day);
-                final selectedDay = DateUtils.isSameDay(date, selected);
-                final today = DateUtils.isSameDay(date, DateTime.now());
-                final count = entries
-                    .where((item) => item.occursOn(date))
-                    .length;
-                return InkWell(
-                  borderRadius: BorderRadius.circular(13),
-                  onTap: () => onSelected(date),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    decoration: BoxDecoration(
-                      color: selectedDay
-                          ? Theme.of(context).colorScheme.primary
-                          : today
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Text(
-                          localizeDigits(day, locale),
-                          style: TextStyle(
-                            fontWeight: selectedDay || today
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: selectedDay
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : null,
-                          ),
-                        ),
-                        if (count > 0)
-                          Positioned(
-                            bottom: 5,
-                            child: Container(
-                              width: 5,
-                              height: 5,
-                              decoration: BoxDecoration(
-                                color: selectedDay
-                                    ? Theme.of(context).colorScheme.onPrimary
-                                    : Theme.of(context).colorScheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i])),
+          ))),
+      ]),
     );
   }
 }
 
-class _WeekStrip extends StatelessWidget {
-  const _WeekStrip({
-    required this.start,
-    required this.selected,
-    required this.entries,
-    required this.onSelected,
-  });
+class _PickerGrid extends StatefulWidget {
+  const _PickerGrid({required this.start, required this.end, required this.current,
+    required this.label, required this.enabled});
+  final int start, end, current;
+  final String Function(int) label;
+  final bool Function(int) enabled;
+  @override
+  State<_PickerGrid> createState() => _PickerState();
+}
 
-  final DateTime start;
-  final DateTime selected;
+class _PickerState extends State<_PickerGrid> {
+  late final ScrollController scroll = ScrollController(
+    initialScrollOffset: (((widget.current - widget.start) ~/ 3 - 2).clamp(0, 999).toDouble()) * 56.0,
+  );
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GridView.builder(
+      controller: scroll,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3, mainAxisExtent: 52, mainAxisSpacing: 4, crossAxisSpacing: 4),
+      itemCount: widget.end - widget.start + 1,
+      itemBuilder: (c, i) {
+        final n = i + widget.start;
+        return TextButton(
+          onPressed: widget.enabled(n) ? () => Navigator.pop(c, n) : null,
+          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 3),
+              backgroundColor: n == widget.current ? scheme.primaryContainer : null,
+              foregroundColor: n == widget.current ? scheme.onPrimaryContainer : null),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.label(n))),
+        );
+      },
+    );
+  }
+}
+
+class _Days extends StatelessWidget {
+  const _Days({required this.system, required this.selected, required this.weekly,
+    required this.entries, required this.onSelected, required this.first, required this.last});
+  final CalendarSystem system;
+  final DateTime selected, first, last;
+  final bool weekly;
   final List<HomeEntry> entries;
   final ValueChanged<DateTime> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context);
-    return SizedBox(
-      height: 104,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: 7,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final date = start.add(Duration(days: index));
-          final isSelected = DateUtils.isSameDay(date, selected);
-          final count = entries.where((item) => item.occursOn(date)).length;
-          return InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => onSelected(date),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 72,
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    primaryDateLabel(date, locale).split(' ').first,
-                    style: TextStyle(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.onPrimary
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    localizeDigits(date.day, locale),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.onPrimary
-                          : null,
-                    ),
-                  ),
-                  if (count > 0)
-                    Text(
-                      localizeDigits(count, locale),
-                      style: TextStyle(
-                        color: isSelected
-                            ? Theme.of(context).colorScheme.onPrimary
-                            : Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                ],
+    final fa = locale.languageCode == 'fa';
+    final labels = fa ? const ['ش','ی','د','س','چ','پ','ج'] : const ['Mo','Tu','We','Th','Fr','Sa','Su'];
+    final part = system.parts(selected);
+    final anchor = weekly ? selected : system.date(part.year, part.month, 1);
+    final offset = (anchor.weekday - (fa ? 6 : 1)) % 7;
+    final days = system.length(part.year, part.month);
+    final scheme = Theme.of(context).colorScheme;
+    final today = DateUtils.dateOnly(DateTime.now());
+    return Column(children: [
+      const SizedBox(height: 8),
+      Row(children: [for (final label in labels)
+        Expanded(child: Text(label, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium))]),
+      const SizedBox(height: 6),
+      GridView.builder(
+        shrinkWrap: true, padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 7, mainAxisExtent: 46, mainAxisSpacing: 2, crossAxisSpacing: 2),
+        itemCount: weekly ? 7 : ((days + offset + 6) ~/ 7) * 7,
+        itemBuilder: (c, i) {
+          if (!weekly && (i < offset || i >= offset + days)) return const SizedBox.shrink();
+          final date = shiftDay(anchor, i - offset);
+          final active = DateUtils.isSameDay(date, selected);
+          final current = DateUtils.isSameDay(date, today);
+          final enabled = !date.isBefore(first) && !date.isAfter(last);
+          final ink = active ? scheme.onPrimary : current ? scheme.onPrimaryContainer : scheme.onSurface;
+          final value = system.parts(date);
+          final hasEvents = entries.any((e) => e.occursOn(date));
+          return Semantics(
+            selected: active, button: true, enabled: enabled,
+            label: localizeDigits('${value.day} ${system.monthName(value.month, fa)} ${value.year}', locale),
+            child: Material(
+              borderRadius: BorderRadius.circular(14),
+              color: active ? scheme.primary : current ? scheme.primaryContainer : Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: enabled ? () => onSelected(date) : null,
+                child: Stack(alignment: Alignment.center, children: [
+                  ExcludeSemantics(child: Text(localizeDigits(value.day, locale),
+                    style: TextStyle(color: enabled ? ink : scheme.outline,
+                      fontWeight: active || current ? FontWeight.w800 : FontWeight.w500))),
+                  if (hasEvents) Positioned(bottom: 4, child: Icon(Icons.circle,
+                      color: active ? scheme.onPrimary : scheme.primary, size: 5)),
+                ]),
               ),
             ),
           );
         },
       ),
-    );
-  }
-}
-
-class _DayHero extends StatelessWidget {
-  const _DayHero({required this.date});
-
-  final DateTime date;
-
-  @override
-  Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        children: [
-          Text(
-            primaryDateLabel(date, locale),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 5),
-          Text(secondaryDateLabel(date, locale)),
-        ],
-      ),
-    );
+    ]);
   }
 }
 
@@ -501,14 +359,16 @@ class _SelectedDayAgenda extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              primaryDateLabel(date, locale),
+              locale.languageCode == 'fa' ? 'برنامهٔ روز' : 'Day agenda',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
             if (items.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Text(l10n.noItemsToday, textAlign: TextAlign.center),
+                child: Text(locale.languageCode == 'fa'
+                    ? 'برای این روز برنامه‌ای ثبت نشده است.'
+                    : 'Nothing scheduled for this date.', textAlign: TextAlign.center),
               )
             else
               for (var index = 0; index < items.length; index++) ...[

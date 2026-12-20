@@ -1,3 +1,4 @@
+import '../../core/widgets/action_grid.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -153,7 +154,7 @@ class _DeskState extends ConsumerState<DeskScreen> {
             )),
           ),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
+          ActionGrid([
             for (final a in [
               ('/notes', Icons.edit_note, t('یادداشت‌ها', 'Notes')),
               ('/projects', Icons.checklist, t('پروژه‌ها', 'Projects')),
@@ -162,8 +163,7 @@ class _DeskState extends ConsumerState<DeskScreen> {
               ('/inbox', Icons.inbox_outlined, t('صندوق ورودی', 'Inbox')),
               ('/agenda', Icons.event_note, t('موعدها', 'Agenda')),
             ])
-              ActionChip(avatar: Icon(a.$2, size: 18), label: Text(a.$3),
-                  onPressed: () => context.push(a.$1)),
+              actionItem(a.$3, a.$2, () => context.push(a.$1)),
           ]),
           if (overdue.isNotEmpty) ...[
             ListTile(title: Text(t('عقب‌افتاده', 'Overdue')),
