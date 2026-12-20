@@ -620,6 +620,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
         runSpacing: 8,
         children: [
           for (final action in [
+            ('/desk', 'میز کار', 'Workspace', Icons.space_dashboard_outlined),
             ('/records', 'مدیریت و بازگردانی', 'Edit & restore', Icons.history),
             ('/bookmarks', 'نشانک‌ها', 'Bookmarks', Icons.bookmarks_outlined),
             ('/connections', 'ارتباطات', 'Connections', Icons.people_outline),

@@ -1,1 +1,1 @@
-const rahaAppVersion = '0.10.0+4029';
+const rahaAppVersion = '0.11.0+4030';

@@ -22,6 +22,13 @@ class MoreScreen extends ConsumerWidget {
           _MoreSection(
             children: [
               _MoreTile(
+                icon: Icons.space_dashboard_outlined,
+                title: Localizations.localeOf(context).languageCode == 'fa' ? 'میز کار' : 'Workspace',
+                subtitle: Localizations.localeOf(context).languageCode == 'fa'
+                    ? 'ثبت سریع، چک‌لیست و پروژه‌ها' : 'Quick capture, checklists and projects',
+                onTap: () => context.push('/desk'),
+              ),
+              _MoreTile(
                 icon: Icons.person_rounded,
                 title: l10n.profile,
                 subtitle: account?.name ?? l10n.guestMode,

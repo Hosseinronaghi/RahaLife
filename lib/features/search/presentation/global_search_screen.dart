@@ -84,7 +84,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       }
       if (filter == _SearchKind.all || filter == _SearchKind.projects) {
         for (final project in ref.watch(projectsProvider)) {
-          final haystack = '${project.title} ${project.description ?? ''}'
+          final haystack = '${project.title} ${project.description ?? ''} ${project.checklist.map((i) => i.title).join(' ')}'
               .normalizedForSearch;
           if (haystack.contains(query)) {
             results.add(

@@ -18,6 +18,7 @@ import '../../people/presentation/people_controller.dart';
 import '../../sharing/presentation/share_with_people_sheet.dart';
 import '../domain/project.dart';
 import 'projects_controller.dart';
+import 'stage_list.dart';
 
 class ProjectDetailsScreen extends ConsumerWidget {
   const ProjectDetailsScreen({super.key, required this.projectId});
@@ -87,7 +88,7 @@ class ProjectDetailsScreen extends ConsumerWidget {
             _Overview(project: value),
             _Affairs(project: value),
             _Notes(project: value),
-            _Checklist(project: value),
+            StageList(project: value),
             _Files(project: value),
             _People(project: value),
             _Finance(project: value),
@@ -290,57 +291,6 @@ class _Notes extends ConsumerWidget {
                   ),
                 ),
         ),
-      ],
-    );
-  }
-}
-
-class _Checklist extends ConsumerWidget {
-  const _Checklist({required this.project});
-  final ProjectData project;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final controller = TextEditingController();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                decoration: InputDecoration(labelText: l10n.addChecklistItem),
-                onSubmitted: (value) {
-                  ref
-                      .read(projectsProvider.notifier)
-                      .addChecklist(project.id, value);
-                  controller.clear();
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              onPressed: () {
-                ref
-                    .read(projectsProvider.notifier)
-                    .addChecklist(project.id, controller.text);
-                controller.clear();
-              },
-              icon: const Icon(Icons.add_rounded),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        for (final item in project.checklist)
-          CheckboxListTile(
-            value: item.done,
-            title: Text(item.title),
-            onChanged: (_) => ref
-                .read(projectsProvider.notifier)
-                .toggleChecklist(project.id, item.id),
-          ),
       ],
     );
   }

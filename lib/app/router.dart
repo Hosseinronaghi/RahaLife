@@ -1,3 +1,4 @@
+import '../features/mininote/desk.dart';
 import '../features/entertainment/entertainment_screen.dart';
 import '../features/files/files_screen.dart';
 import '../features/sync/presentation/sync_modules_screen.dart';
@@ -80,6 +81,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/calendar', builder: (_, _) => const CalendarScreen()),
           GoRoute(path: '/lists', builder: (_, _) => const ListsScreen()),
           GoRoute(path: '/reports', builder: (_, _) => const ReportsScreen()),
+          GoRoute(path: '/desk', builder: (_, _) => const DeskScreen()),
           GoRoute(path: '/more', builder: (_, _) => const MoreScreen()),
           GoRoute(
             path: '/search',
