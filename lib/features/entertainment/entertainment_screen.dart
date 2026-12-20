@@ -6,6 +6,15 @@ import '../../core/widgets/retained_popup.dart';
 import '../../core/widgets/calendar_date_picker.dart';
 import '../../core/localization/locale_formatters.dart';
 import '../files/files_screen.dart';
+import '../search/presentation/global_search_screen.dart' show normalizeSearch;
+
+int? mediaNumber(String value) {
+  final input = toEnglishDigits(value.trim()).replaceAllMapped(
+      RegExp('[٠-٩]'), (m) => (m[0]!.codeUnitAt(0) - 0x660).toString());
+  if (!RegExp(r'^[0-9]{1,7}$').hasMatch(input)) return null;
+  return int.tryParse(input);
+}
+
 
 class EntertainmentScreen extends StatefulWidget {
   const EntertainmentScreen({this.repository, super.key});
@@ -18,13 +27,15 @@ class _EntertainmentState extends State<EntertainmentScreen> {
   late final repo = widget.repository ?? DriftEntityRepository();
   List<Map<String, Object?>> items = [];
   bool loading = true;
-  String filter = 'all', error = '';
+  String filter = 'all', error = '', query = '';
   static const kinds = {
     'film': ['فیلم', 'Film'],
     'series': ['سریال', 'Series'],
     'book': ['کتاب', 'Book'],
     'podcast': ['پادکست', 'Podcast'],
     'game': ['بازی', 'Game'],
+    'music': ['موسیقی', 'Music'],
+    'other': ['سایر', 'Other'],
     'outing': ['تفریح', 'Outing'],
   };
   static const statuses = {
@@ -69,6 +80,10 @@ class _EntertainmentState extends State<EntertainmentScreen> {
     final progress = TextEditingController(
       text: original?['progress']?.toString() ?? '0',
     );
+    final total = TextEditingController(text: original?['total']?.toString() ?? '');
+    final season = TextEditingController(text: original?['season']?.toString() ?? '1');
+    final collection = TextEditingController(text: original?['collection']?.toString() ?? '');
+    var rating = (original?['rating'] as num?)?.toInt().clamp(0, 10).toInt() ?? 0;
     final notes = TextEditingController(
       text: original?['notes']?.toString() ?? '',
     );
@@ -159,6 +174,20 @@ class _EntertainmentState extends State<EntertainmentScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              if (kind == 'book' || kind == 'series') ...[
+                if (kind == 'series')
+                  TextField(controller: season, keyboardType: TextInputType.number,
+                      decoration: InputDecoration(labelText: t('فصل', 'Season'))),
+                TextField(controller: total, keyboardType: TextInputType.number,
+                    decoration: InputDecoration(labelText: kind == 'book'
+                        ? t('تعداد صفحات', 'Total pages')
+                        : t('تعداد قسمت‌های فصل', 'Episodes this season'))),
+              ],
+              TextField(controller: collection,
+                  decoration: InputDecoration(labelText: t('مجموعه', 'Collection'))),
+              Text(localizeDigits('${t('امتیاز', 'Rating')} · $rating / 10', Localizations.localeOf(c))),
+              Slider(value: rating.toDouble(), max: 10, divisions: 10,
+                  onChanged: busy ? null : (v) => set(() => rating = v.round())),
               TextField(
                 controller: url,
                 decoration: InputDecoration(
@@ -233,19 +262,15 @@ class _EntertainmentState extends State<EntertainmentScreen> {
                 onPressed: busy
                     ? null
                     : () async {
-                        final number = int.tryParse(
-                          progress.text.replaceAllMapped(RegExp('[۰-۹٠-٩]'), (
-                            m,
-                          ) {
-                            final v = m[0]!.codeUnitAt(0);
-                            return (v >= 0x6f0 ? v - 0x6f0 : v - 0x660)
-                                .toString();
-                          }),
-                        );
+                        final number = mediaNumber(progress.text);
+                        final bounded = (kind == 'book' || kind == 'series') && total.text.trim().isNotEmpty;
+                        final limit = bounded ? mediaNumber(total.text) : null;
+                        final currentSeason = mediaNumber(season.text);
                         final link = Uri.tryParse(url.text.trim());
                         if (title.text.trim().isEmpty ||
                             number == null ||
-                            number < 0 ||
+                            (bounded && (limit == null || limit == 0 || number > limit)) ||
+                            (kind == 'series' && currentSeason == null) ||
                             (url.text.trim().isNotEmpty &&
                                 (link == null ||
                                     link.scheme != 'https' ||
@@ -268,6 +293,10 @@ class _EntertainmentState extends State<EntertainmentScreen> {
                             'kind': kind,
                             'status': status,
                             'progress': number,
+                            'rating': rating,
+                            'collection': collection.text.trim(),
+                            'total': limit,
+                            'season': kind == 'series' ? currentSeason : null,
                             'url': url.text.trim(),
                             'notes': notes.text.trim(),
                             'releaseAt': release?.toUtc().toIso8601String(),
@@ -308,6 +337,9 @@ class _EntertainmentState extends State<EntertainmentScreen> {
     url.dispose();
     progress.dispose();
     notes.dispose();
+    total.dispose();
+    season.dispose();
+    collection.dispose();
     await refresh();
   }
 
@@ -338,7 +370,12 @@ class _EntertainmentState extends State<EntertainmentScreen> {
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) {
+    final visible = items.where((e) =>
+        (filter == 'all' || e['kind'] == filter) &&
+        (query.isEmpty || normalizeSearch('${e['title']} ${e['collection'] ?? ''} ${e['notes'] ?? ''}').contains(query)))
+        .toList();
+    return Scaffold(
     appBar: AppBar(title: Text(t('سرگرمی', 'Entertainment'))),
     floatingActionButton: FloatingActionButton(
       onPressed: () => edit(),
@@ -346,9 +383,17 @@ class _EntertainmentState extends State<EntertainmentScreen> {
     ),
     body: loading
         ? const Center(child: CircularProgressIndicator())
-        : ListView(
+        : ListView.builder(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
-            children: [
+            itemCount: visible.length + 1,
+            itemBuilder: (c, index) {
+              if (index == 0) {
+                return Column(children: [
+              TextField(
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+                    hintText: t('عنوان، مجموعه یا یادداشت', 'Title, collection or notes')),
+                onChanged: (v) => setState(() => query = normalizeSearch(v)),
+              ),
               Wrap(
                 spacing: 8,
                 children: [
@@ -367,19 +412,32 @@ class _EntertainmentState extends State<EntertainmentScreen> {
               ),
               if (error.isNotEmpty)
                 TextButton(onPressed: refresh, child: Text(error)),
-              for (final item in items.where(
-                (e) => filter == 'all' || e['kind'] == filter,
-              ))
-                Card(
+              if (visible.isEmpty && error.isEmpty)
+                Padding(padding: const EdgeInsets.all(16),
+                  child: Text(t('موردی پیدا نشد', 'No matches'))),
+                ]);
+              }
+              final item = visible[index - 1];
+              final total = item['total'];
+              final progress = item['progress'] ?? 0;
+              return Card(
                   child: Column(
                     children: [
                       ListTile(
                         title: Text(item['title'].toString()),
-                        subtitle: Text(
-                          '${label(kinds[item['kind']])} · ${label(statuses[item['status']])} · ${item['progress']}',
-                        ),
+                        subtitle: Text(localizeDigits([
+                          label(kinds[item['kind']]), label(statuses[item['status']]),
+                          if (item['season'] != null) '${t('فصل', 'Season')} ${item['season']}',
+                          total == null ? '$progress' : '$progress / $total',
+                          if (item['kind'] == 'series' && total is int && progress is int && progress < total)
+                            '${t('قسمت بعد', 'Next episode')} ${progress + 1}',
+                          if ((item['collection'] ?? '') != '') '${item['collection']}',
+                          if ((item['rating'] ?? 0) != 0) '★ ${item['rating']}',
+                        ].join(' · '), Localizations.localeOf(c))),
                         onTap: () => edit(item),
                       ),
+                      if (progress is int && total is int && total > 0)
+                        LinearProgressIndicator(value: (progress / total).clamp(0.0, 1.0).toDouble()),
                       Wrap(
                         spacing: 8,
                         children: [
@@ -431,18 +489,9 @@ class _EntertainmentState extends State<EntertainmentScreen> {
                       ),
                     ],
                   ),
-                ),
-              if (items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    t(
-                      'فیلم، سریال، کتاب یا برنامه تفریحی خود را اضافه کنید.',
-                      'Add a film, series, book or leisure plan.',
-                    ),
-                  ),
-                ),
-            ],
+                );
+            },
           ),
-  );
+    );
+  }
 }

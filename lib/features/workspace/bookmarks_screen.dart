@@ -10,9 +10,24 @@ import 'package:uuid/uuid.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/persistence/drift_entity_repository.dart';
 import 'record_editor.dart';
+import '../search/presentation/global_search_screen.dart' show normalizeSearch;
 
-class BookmarksScreen extends ConsumerWidget {
+class BookmarksScreen extends ConsumerStatefulWidget {
   const BookmarksScreen({super.key});
+  @override
+  ConsumerState<BookmarksScreen> createState() => _BookmarksState();
+}
+
+class _BookmarksState extends ConsumerState<BookmarksScreen> {
+  String query = '';
+  bool starred = false;
+  late final stream = (appDatabase.select(appDatabase.entityDocuments)
+        ..where((e) => e.entityType.equals('bookmark'))
+        ..where((e) => e.deletedAt.isNull()))
+      .watch().map((rows) => rows
+          .map((row) => Map<String, Object?>.from(jsonDecode(row.payloadJson) as Map))
+          .where((row) => row['archived'] != true).toList());
+
   Future<void> _import(BuildContext c) async {
     final file = await FilePicker.pickFile();
     if (file == null) return;
@@ -66,7 +81,7 @@ class BookmarksScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext c, WidgetRef ref) => Scaffold(
+  Widget build(BuildContext c) => Scaffold(
     appBar: AppBar(
       title: Text(tr(c, 'نشانک‌ها', 'Bookmarks')),
       actions: [
@@ -92,29 +107,51 @@ class BookmarksScreen extends ConsumerWidget {
       child: const Icon(Icons.add),
     ),
     body: StreamBuilder(
-      stream: appDatabase.select(appDatabase.entityDocuments).watch(),
+      stream: stream,
       builder: (c, snapshot) {
-        final rows =
-            snapshot.data
-                ?.where(
-                  (e) =>
-                      e.entityType == 'bookmark' &&
-                      e.deletedAt == null &&
-                      jsonDecode(e.payloadJson)['archived'] != true,
-                )
-                .toList() ??
-            [];
+        if (snapshot.hasError) {
+          return Center(child: Text(tr(c, 'خواندن نشانک‌ها انجام نشد', 'Could not load bookmarks')));
+        }
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final rows = snapshot.data!.where((row) =>
+            (!starred || row['starred'] == true) && (query.isEmpty ||
+            normalizeSearch('${row['title']} ${row['folder'] ?? ''} ${row['url']}').contains(query))).toList();
         return ListView.builder(
-          padding: const EdgeInsets.all(20),
-          itemCount: rows.length,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          itemCount: rows.length + 1,
           itemBuilder: (c, i) {
-            final data = Map<String, Object?>.from(
-              jsonDecode(rows[i].payloadJson) as Map,
-            );
+            if (i == 0) {
+              return Column(children: [
+                TextField(
+                  decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+                    hintText: tr(c, 'عنوان، پوشه یا نشانی', 'Title, folder or URL')),
+                  onChanged: (v) => setState(() => query = normalizeSearch(v)),
+                ),
+                FilterChip(label: Text(tr(c, 'ستاره‌دار', 'Starred')), selected: starred,
+                    onSelected: (v) => setState(() => starred = v)),
+                if (rows.isEmpty) Text(tr(c, 'نشانکی پیدا نشد', 'No bookmarks found')),
+              ]);
+            }
+            final data = rows[i - 1];
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: ListTile(
-                leading: const Icon(Icons.bookmark_outline),
+                leading: IconButton(
+                  tooltip: tr(c, 'تغییر ستاره', 'Toggle star'),
+                  icon: Icon(data['starred'] == true ? Icons.star_rounded : Icons.star_outline),
+                  onPressed: () async {
+                    try {
+                      await DriftEntityRepository().updateFromSnapshot('bookmark',
+                          {...data, 'starred': data['starred'] != true}, data);
+                    } catch (_) {
+                      if (c.mounted) {
+                        ScaffoldMessenger.of(c).showSnackBar(SnackBar(
+                          content: Text(tr(c, 'تغییر ذخیره نشد', 'Change not saved')),
+                        ));
+                      }
+                    }
+                  },
+                ),
                 title: Text(data['title'].toString()),
                 subtitle: Text('${data['folder'] ?? ''}\n${data['url']}'),
                 isThreeLine: true,

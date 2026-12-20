@@ -49,6 +49,9 @@ class ProjectChecklistItem {
 class StageTree {
   StageTree(List<ProjectChecklistItem> items) {
     for (final item in items) {
+      if (depth.containsKey(item.id)) {
+        throw const FormatException('Duplicate stage identifier');
+      }
       final parent = depth.containsKey(item.parentId) ? item.parentId : null;
       depth[item.id] = parent == null ? 0 : depth[parent]! + 1;
       (children[parent] ??= []).add(item);

@@ -1,3 +1,4 @@
+import 'package:raha_life/features/mininote/desk.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -30,6 +31,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final dark in [false, true]) {
     for (final page in const [
+      DeskScreen(),
       CalendarScreen(),
       NotesScreen(),
       ProjectsScreen(),
@@ -58,6 +60,9 @@ void main() {
             key: boundary,
             child: ProviderScope(
               overrides: [
+                homeEntriesProvider.overrideWith(
+                  (ref) => HomeEntriesNotifier(persistenceEnabled: false),
+                ),
                 effectiveHomeEntriesProvider.overrideWith((ref) => []),
                 agendaProvider.overrideWith((ref) => Stream.value([])),
                 notesProvider.overrideWith(
@@ -120,7 +125,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byType(ModuleBand), findsOneWidget);
+        if (page is DeskScreen) {
+          expect(find.text('ثبت سریع'), findsOneWidget);
+        } else {
+          expect(find.byType(ModuleBand), findsOneWidget);
+        }
         if (capture) {
           await tester.runAsync(() async {
             final image =
@@ -136,7 +145,16 @@ void main() {
             image.dispose();
           });
         }
-        if (page is! FinanceScreen) {
+        if (page is DeskScreen) {
+          await tester.tap(find.text('چک‌لیست'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'برنامه هفته\nطراحی\nاجرا');
+          await tester.tap(find.text('ثبت سریع'));
+          await tester.pumpAndSettle();
+          final scope = ProviderScope.containerOf(tester.element(find.byType(DeskScreen)), listen: false);
+          expect(scope.read(projectsProvider).last.checklist, hasLength(2));
+          expect(tester.takeException(), isNull);
+        } else if (page is! FinanceScreen) {
           await tester.tap(find.byType(ModuleBand));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);

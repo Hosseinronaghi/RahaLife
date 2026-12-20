@@ -1,3 +1,4 @@
+import 'package:raha_life/features/entertainment/entertainment_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raha_life/features/projects/domain/project.dart';
 import 'package:raha_life/features/projects/presentation/projects_controller.dart';
@@ -5,6 +6,20 @@ import 'package:raha_life/features/mininote/desk.dart';
 import 'package:raha_life/features/home/domain/home_entry.dart';
 
 void main() {
+  test('media accepts localized counters and rejects invalid entries', () {
+    expect(mediaNumber(' ۱۲۳ '), 123);
+    expect(mediaNumber('٠٢'), 2);
+    expect(mediaNumber('-1'), isNull);
+    expect(mediaNumber('1.5'), isNull);
+    expect(mediaNumber('10000000'), isNull);
+  });
+
+  test('a corrupt duplicate stage never loops in the tree', () {
+    const row = ProjectChecklistItem(id: 'a', title: 'A', parentId: 'a');
+    expect(StageTree([row]).visible({}), [row]);
+    expect(() => StageTree([row, row]), throwsFormatException);
+  });
+
   test('legacy rows keep exact shape, order and equal weights', () {
     final old = {'id': 'a', 'title': 'طراحی', 'done': true};
     final rows = [ProjectChecklistItem.fromJson(old),

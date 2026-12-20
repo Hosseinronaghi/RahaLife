@@ -55,3 +55,13 @@ jobs:
       - name: Install SQLite runtime for native tests
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: flutter test
+
+      - name: Render offline workspace in both themes
+        if: github.ref == 'refs/heads/review/rahalife-4030'
+        run: flutter test --dart-define=CAPTURE_MODULES=true test/module_layout_test.dart --plain-name DeskScreen
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/review/rahalife-4030'
+        with:
+          name: Workspace-4030-UI
+          path: build/DeskScreen-*.png
+          if-no-files-found: error

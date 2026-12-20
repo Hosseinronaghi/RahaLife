@@ -1,6 +1,9 @@
 name: Android ARM64 offline signing input
 on:
   workflow_dispatch:
+  push:
+    branches: ['review/rahalife-4030']
+    paths: ['lib/**', 'pubspec.yaml', '.github/workflows/android-offline-signing.yml']
 permissions:
   contents: read
 env:
@@ -129,6 +132,7 @@ jobs:
           if apksigner verify "$apk"; then echo "::error::Unexpected signature"; exit 1; fi
           sha256sum "$apk" > SHA256SUMS.txt
       - name: Retain signing input only
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: Raha-Life-ARM64-UNSIGNED
