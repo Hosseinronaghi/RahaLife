@@ -1,0 +1,81 @@
+name: Publish signed Raha Life 4031
+on:
+  push:
+    branches: ['publish/rahalife-4031']
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-signed-rahalife-4031
+jobs:
+  publish:
+    if: github.repository == 'Hosseinronaghi/RahaLife'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SOURCE: 0b20a254cfa481ec0960ada03466aba0de1fc3dd
+      TAG: v0.12.0
+      APK: RahaLife-0.12.0-4031-arm64.apk
+      EXPECTED: 2ae96c4fcf5a877aa0a2458eb8d680e71a525bb7fca0e99981c823b7af9a9ec9
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Fetch exact build output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/50686354820 --jq '.head_sha')" = "$SOURCE"
+          gh run download 50686354820 --name Raha-Life-ARM64-UNSIGNED --dir input
+      - name: Restore public ZIP records and signature block from the signed release
+        run: |
+          set -euo pipefail
+          echo "8a45de17589ba49d966486c0533fa93ee82a794dfde78055fa9ef3e63cc94369  input/Raha-Life-4031-arm64-UNSIGNED.apk" | sha256sum -c
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, json, os, zlib
+          meta = Path('.github/4031-public-zip-metadata.b64').read_bytes()
+          parts = json.loads(zlib.decompress(base64.b64decode(meta)))
+          src = Path('input/Raha-Life-4031-arm64-UNSIGNED.apk').read_bytes()
+          with open(os.environ['APK'], 'xb') as out:
+              for header, offset, length in parts:
+                  out.write(base64.b64decode(header))
+                  out.write(src[offset:offset+length])
+          PY
+          echo "$EXPECTED  $APK" | sha256sum -c
+          unzip -tq "$APK"
+          export PATH="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"):$PATH"
+          git show "$SOURCE:tool/android_release_cert.sha256" > expected-cert
+          python3 tool/verify_android_upgrade.py --expect-cert "$(cat expected-cert)" "$APK"
+          aapt dump badging "$APK" > manifest.txt
+          grep "^package: name='com.raha.raha_life' versionCode='4031' versionName='0.12.0'" manifest.txt
+          zipalign -c -P 16 4 "$APK"
+      - name: Create GitHub release and verify the public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'END'
+          **رها لایف ۰٫۱۲٫۰، ساخت ۴۰۳۱ برای اندروید ARM64**
+
+          فایل APK را از بخش Assets دانلود کنید و از پوشهٔ دانلودها باز کنید. اگر نسخهٔ ۴۰۳۰ را از همین مخزن نصب کرده‌اید، آن را نگه دارید و گزینهٔ «به‌روزرسانی» را بزنید. امضای این دو نسخه یکسان است.
+
+          - نمایش هم‌زمان تاریخ شمسی، میلادی و قمری با انتخاب جداگانهٔ ماه و سال
+          - حفظ روز انتخاب‌شده هنگام تغییر تقویم و نمای روزانه، هفتگی یا ماهانه
+          - انتقال مسیر روز به کادر نخست و انتقال همگام‌سازی و پشتیبان به انتهای صفحهٔ خانه
+          - یکسان‌سازی اندازه و فاصلهٔ دکمه‌ها در خانه، سرگرمی، میز کار و بخش‌های دیگر
+
+          تاریخ قمری محاسباتی است و ممکن است با رؤیت هلال یک روز تفاوت داشته باشد.
+
+          Android ARM64 · minimum Android 7.0 · release build 4031 · same signing certificate as build 4030
+
+          APK SHA-256 `2ae96c4fcf5a877aa0a2458eb8d680e71a525bb7fca0e99981c823b7af9a9ec9`
+          END
+          gh release create "$TAG" "$APK" --target "$SOURCE" --title "Raha Life 0.12.0 (4031) · Android ARM64" --notes-file notes.md --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG --jq '.object.sha')" = "$SOURCE"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK"
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o downloaded.apk
+          echo "$EXPECTED  downloaded.apk" | sha256sum -c
+          echo "$url"
