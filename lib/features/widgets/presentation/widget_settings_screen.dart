@@ -1,3 +1,4 @@
+import '../../../core/widgets/action_grid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -189,9 +190,7 @@ class WidgetSettingsScreen extends ConsumerWidget {
                 children: [
                   Text(l10n.tapWidgetToAdd),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  ButtonRows(
                     children: [
                       _WidgetActionChip(
                         label: l10n.widgetTodaySummary,
@@ -256,9 +255,9 @@ class _WidgetActionChip extends StatelessWidget {
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final l10n = AppLocalizations.of(context);
-    return ActionChip(
-      avatar: Icon(icon, size: 17),
-      label: Text(label),
+    return OutlinedButton.icon(
+      icon: Icon(icon, size: 19),
+      label: Text(label, textAlign: TextAlign.center),
       onPressed: isAndroid
           ? () async {
               await RahaHomeWidgetBridge.requestPinAndroid(androidName);

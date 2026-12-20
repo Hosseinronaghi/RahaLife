@@ -43,10 +43,8 @@ class _QuickAddMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final width = MediaQuery.sizeOf(context).width;
-    final columns = width >= 560 ? 4 : 2;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -54,25 +52,12 @@ class _QuickAddMenu extends ConsumerWidget {
           children: [
             Text(l10n.quickAdd, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.75,
-              ),
-              itemCount: homeSectionOrder.length,
-              itemBuilder: (context, index) {
-                final type = homeSectionOrder[index];
-                final color = homeEntryTypeColor(
-                  type,
-                  Theme.of(context).colorScheme,
-                );
-                return InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () async {
+            ActionGrid([
+              for (final type in homeSectionOrder)
+                actionItem(
+                  homeEntryTypeLabel(l10n, type),
+                  homeEntryTypeIcon(type),
+                  () async {
                     final navigatorContext = Navigator.of(context).context;
                     Navigator.pop(context);
                     await Future<void>.delayed(Duration.zero);
@@ -95,31 +80,8 @@ class _QuickAddMenu extends ConsumerWidget {
                         break;
                     }
                   },
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: color.withValues(alpha: 0.18)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Icon(homeEntryTypeIcon(type), color: color),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              homeEntryTypeLabel(l10n, type),
-                              style: Theme.of(context).textTheme.labelLarge,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+                ),
+            ], columns: 4),
           ],
         ),
       ),

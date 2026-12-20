@@ -128,6 +128,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       appBar: AppBar(title: Text(l10n.calendar), actions: [
         IconButton.filled(
           tooltip: l10n.quickAdd,
+          color: scheme.onPrimary,
           onPressed: () => showQuickAdd(context, initialDate: selected),
           icon: const Icon(Icons.add_rounded),
         ),

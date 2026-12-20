@@ -231,6 +231,14 @@ void main() {
           await tap(find.text('ماهانه'));
           expect(title(), contains('فوریه'));
           expect((await SharedPreferences.getInstance()).getString('calendar.display.system'), 'gregorian');
+          final add = find.ancestor(of: find.byIcon(Icons.add_rounded), matching: find.byType(IconButton));
+          expect(tester.widget<IconButton>(add).color,
+              Theme.of(tester.element(add)).colorScheme.onPrimary);
+          await tap(add);
+          expect(find.byType(BottomSheet), findsOneWidget);
+          expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(ActionGrid)), findsOneWidget);
+          Navigator.pop(tester.element(find.byType(BottomSheet)));
+          await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         } else if (page is! FinanceScreen) {
           await tester.ensureVisible(find.byType(ModuleBand));
