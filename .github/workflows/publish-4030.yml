@@ -1,0 +1,80 @@
+name: Publish signed Raha Life 4030
+on:
+  push:
+    branches: ['publish/rahalife-4030']
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-signed-rahalife-4030
+jobs:
+  publish:
+    if: github.repository == 'Hosseinronaghi/RahaLife'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SOURCE: 14d88a068a8feb26c2f4132a300fadaf5e825ca2
+      TAG: v0.11.0
+      APK: RahaLife-0.11.0-4030-arm64.apk
+      EXPECTED: 31e7a4e425354fab856391ebdd8325335f425b001a29b23ae473376e723d2814
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Fetch exact build output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/50679137827 --jq '.head_sha')" = "$SOURCE"
+          gh run download 50679137827 --name Raha-Life-ARM64-UNSIGNED --dir input
+      - name: Restore public ZIP records and signature block from the signed release
+        run: |
+          set -euo pipefail
+          echo "4e1ec073e4a8b010735ac7197d5789b6434581ae2f262e48554b3a064cb54d84  input/Raha-Life-4030-arm64-UNSIGNED.apk" | sha256sum -c
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, json, os, zlib
+          meta = Path('.github/4030-public-zip-metadata.b64').read_bytes()
+          parts = json.loads(zlib.decompress(base64.b64decode(meta)))
+          src = Path('input/Raha-Life-4030-arm64-UNSIGNED.apk').read_bytes()
+          with open(os.environ['APK'], 'xb') as out:
+              for header, offset, length in parts:
+                  out.write(base64.b64decode(header))
+                  out.write(src[offset:offset+length])
+          PY
+          echo "$EXPECTED  $APK" | sha256sum -c
+          unzip -tq "$APK"
+          export PATH="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"):$PATH"
+          git show "$SOURCE:tool/android_release_cert.sha256" > expected-cert
+          python3 tool/verify_android_upgrade.py --expect-cert "$(cat expected-cert)" "$APK"
+          aapt dump badging "$APK" > manifest.txt
+          grep "^package: name='com.raha.raha_life' versionCode='4030' versionName='0.11.0'" manifest.txt
+          zipalign -c -P 16 4 "$APK"
+      - name: Create GitHub release and verify the public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'END'
+          **رها لایف ۰٫۱۱٫۰، ساخت ۴۰۳۰ برای اندروید ARM64**
+
+          برای نصب، فایل APK بخش Assets را دانلود کنید و از پوشهٔ دانلودها باز کنید.
+
+          - میز کار آفلاین، ثبت سریع یادداشت و کار، نمایش موارد عقب‌افتاده
+          - مراحل تو‌در‌تو و پیشرفت وزنی پروژه، استفادهٔ دوباره از چک‌لیست
+          - نشانک‌های ستاره‌دار و پیگیری مطالعه و تماشای سریال
+
+          **نکتهٔ ارتقا** این ساخت آغاز امضای جدید است. روی نسخه‌های قبلی با امضای متفاوت نصب نمی‌شود. پیش از هرگونه حذف، نسخهٔ پشتیبان قابل بازیابی و رمز آن را در جای امن نگه دارید.
+
+          Android ARM64 · minimum Android 7.0 · release build 4030 · new signing certificate
+
+          APK SHA-256 `31e7a4e425354fab856391ebdd8325335f425b001a29b23ae473376e723d2814`
+          END
+          gh release create "$TAG" "$APK" --target "$SOURCE" --title "Raha Life 0.11.0 (4030) · Android ARM64" --notes-file notes.md --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG --jq '.object.sha')" = "$SOURCE"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK"
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o downloaded.apk
+          echo "$EXPECTED  downloaded.apk" | sha256sum -c
+          echo "$url"
