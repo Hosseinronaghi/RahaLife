@@ -241,6 +241,7 @@
   "server/tests/password_test.php": "34982dbd46fd836b08f4954222ed49c08e3095fbfa689e9602164065b389e9ab",
   "server/tests/protocol_test.php": "976c3f24f1ef250318376b4739f1e8d775ccc660c10c1590b58c9a1a42da5329",
   "server/tests/security_test.php": "5e5655c33f10b744716cad01afee09a87a99fefd17288de024de5980b8fb77a2",
+  "test/android_cloud_4032_test.dart": "e22d4f992aa4ae7e6eddef907626eb058d6e0288a32334f2e0fe51acafa2db6b",
   "test/attachments_v010_test.dart": "a807fdabb1c8ac4999f74e91d463a1dbe07947da45f8e6209bfdfc42cc328350",
   "test/audit_regressions_test.dart": "31949d8c4127179fa0c3ef5bb594dd923f95d646d786584e1487ec901f97358d",
   "test/backup_private_preferences_test.dart": "4fb6cb5f025047b87be6875e91d35f45639b147e9cf599ceeb68bbf4df686477",
