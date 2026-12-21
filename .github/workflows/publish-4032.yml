@@ -1,0 +1,85 @@
+name: Publish signed Raha Life 4032
+on:
+  push:
+    branches: ['publish/rahalife-4032']
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-signed-rahalife-4032
+jobs:
+  publish:
+    if: github.repository == 'Hosseinronaghi/RahaLife'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      APP_SOURCE: 0663efffe7d76f4d8dd73092889280ba06740a54
+      SOURCE: edde99fa01ace7b0defb22dcc46802568c63edef
+      TAG: v0.12.1
+      APK: RahaLife-0.12.1-4032-arm64.apk
+      EXPECTED: 63310bef5e2d93edb8ab061c9539c968a09f8e4765e9e6ddbc77dc4bb8b4a295
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Fetch exact build output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/50758602118 --jq '.head_sha')" = "$APP_SOURCE"
+          git diff --exit-code "$APP_SOURCE" "$SOURCE" -- lib assets pubspec.yaml pubspec.lock tool/MainActivity.kt tool/configure_branding.py tool/write_oauth_build_config.py .github/workflows/android-offline-signing.yml
+          gh run download 50758602118 --name Raha-Life-ARM64-UNSIGNED --dir input
+      - name: Restore public ZIP records and signature block from the signed release
+        run: |
+          set -euo pipefail
+          echo "76ec98f006ff1a4b3f3e6be8136877f10b0ffba2ca35ea7d0f7644e709020371  input/Raha-Life-4032-arm64-UNSIGNED.apk" | sha256sum -c
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, json, os, zlib
+          meta = Path('.github/4032-public-zip-metadata.b64').read_bytes()
+          parts = json.loads(zlib.decompress(base64.b64decode(meta)))
+          src = Path('input/Raha-Life-4032-arm64-UNSIGNED.apk').read_bytes()
+          with open(os.environ['APK'], 'xb') as out:
+              for header, offset, length in parts:
+                  out.write(base64.b64decode(header))
+                  out.write(src[offset:offset+length])
+          PY
+          echo "$EXPECTED  $APK" | sha256sum -c
+          unzip -tq "$APK"
+          export PATH="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"):$PATH"
+          git show "$SOURCE:tool/android_release_cert.sha256" > expected-cert
+          python3 tool/verify_android_upgrade.py --expect-cert "$(cat expected-cert)" "$APK"
+          aapt dump badging "$APK" > manifest.txt
+          grep "^package: name='com.raha.raha_life' versionCode='4032' versionName='0.12.1'" manifest.txt
+          zipalign -c -P 16 4 "$APK"
+      - name: Create GitHub release and verify the public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'END'
+          **رها لایف ۰٫۱۲٫۱، ساخت ۴۰۳۲ برای اندروید ARM64**
+
+          فایل APK را از بخش Assets بگیرید. برای ارتقا از ۴۰۳۱ یا ۴۰۳۰ منتشرشده در همین مخزن، برنامهٔ قبلی را نگه دارید و «به‌روزرسانی» را انتخاب کنید.
+
+          - کادر ساده‌تر خانه با «امروز» و شش روز آینده در بالای آمار روز و حذف «مسیر روز» و فیلترهای آن
+          - انتخاب تقویم شمسی برای فارسی و میلادی برای انگلیسی هنگام تغییر زبان، با امکان انتخاب دستی هر سه تقویم
+          - ارسال فایل رمزگذاری‌شده به اپ نصب‌شدهٔ Google Drive، Dropbox یا OneDrive، انتخاب محل ذخیره و پیش‌نمایش پیش از بازیابی
+          - پشتیبان‌گیری در پوشه‌های سازگار با دسترسی پایدار اندروید و امکان لغو دسترسی از تنظیمات اتصال
+
+          ارسال فایل به اپ مقصد به معنی تکمیل آپلود نیست. حساب و نتیجهٔ ذخیره را در همان سرویس بررسی کنید. سرویس‌های پشتیبان، همگام‌سازی رکوردها را انجام نمی‌دهند. ورود مستقیم به ثبت و مجوز سرویس وابسته است. کلید بازیابی را جدا نگه دارید.
+
+          Android ARM64 · minimum Android 7.0 · release build 4032 · same signing certificate as builds 4030 and 4031
+
+          ورود مستقیم Dropbox و OneDrive در این فایل پیکربندی نشده است. ارسال به برنامه‌های نصب‌شده و انتخاب فایل و پوشه در دسترس است. ورود مستقیم Google Drive نیازمند ثبت امضای برنامه نزد گوگل است.
+
+          APK SHA-256 `63310bef5e2d93edb8ab061c9539c968a09f8e4765e9e6ddbc77dc4bb8b4a295`
+          END
+          gh release create "$TAG" "$APK" --target "$SOURCE" --title "Raha Life 0.12.1 (4032) · Android ARM64" --notes-file notes.md --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG --jq '.object.sha')" = "$SOURCE"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK"
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o downloaded.apk
+          echo "$EXPECTED  downloaded.apk" | sha256sum -c
+          echo "$url"
