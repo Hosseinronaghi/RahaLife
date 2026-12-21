@@ -14,6 +14,7 @@ enum SyncProviderKind {
   rahaServer,
   customHttp,
   peerToPeer,
+  androidFolder,
 }
 
 enum SyncTargetPurpose { sync, backup, both }

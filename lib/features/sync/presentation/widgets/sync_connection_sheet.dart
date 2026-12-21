@@ -343,6 +343,7 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
         break;
       case SyncProviderKind.localOnly:
       case SyncProviderKind.manualFile:
+      case SyncProviderKind.androidFolder:
       case SyncProviderKind.googleDrive:
       case SyncProviderKind.oneDrive:
       case SyncProviderKind.dropbox:

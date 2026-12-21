@@ -36,19 +36,39 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   bool get fa => Localizations.localeOf(context).languageCode == 'fa';
   CalendarSystem get system => choice ?? (fa ? CalendarSystem.solar : CalendarSystem.gregorian);
 
+  String? _language;
+  int _revision = 0;
+
   @override
-  void initState() {
-    super.initState();
-    SharedPreferences.getInstance().then((prefs) {
-      final saved = CalendarSystem.values.where((v) => v.name == prefs.getString(pref)).firstOrNull;
-      if (mounted && choice == null && saved != null) setState(() => choice = saved);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = Localizations.localeOf(context).languageCode;
+    if (_language == language) return;
+    final initial = _language == null;
+    _language = language;
+    choice = null;
+    final revision = ++_revision;
+    SharedPreferences.getInstance().then((prefs) async {
+      if (!mounted || revision != _revision) return;
+      if (initial && prefs.getString('$pref.language') == language) {
+        final saved = CalendarSystem.values.where((v) => v.name == prefs.getString(pref)).firstOrNull;
+        if (saved != null) setState(() => choice = saved);
+      } else {
+        await prefs.remove(pref);
+        if (!mounted || revision != _revision) return;
+        await prefs.setString('$pref.language', language);
+      }
     });
   }
 
   Future<void> choose(CalendarSystem value) async {
+    final revision = ++_revision;
+    final language = _language!;
     setState(() => choice = value);
     final prefs = await SharedPreferences.getInstance();
-    if (choice == value) await prefs.setString(pref, value.name);
+    if (revision != _revision) return;
+    await prefs.setString('$pref.language', language);
+    if (revision == _revision) await prefs.setString(pref, value.name);
   }
 
   void select(DateTime date) => setState(() {

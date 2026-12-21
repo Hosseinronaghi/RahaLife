@@ -1,3 +1,5 @@
+import '../../../../core/sync/providers/android_folder.dart';
+import '../../../../core/sync/providers/google_drive_backup_target.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,13 @@ class CloudConnectButton extends ConsumerStatefulWidget {
   });
 
   final SyncProviderKind kind;
+  static bool registered(SyncProviderKind kind) => switch (kind) {
+    SyncProviderKind.googleDrive => AndroidFolder.supported ||
+        (GoogleDriveOAuth.clientId.isNotEmpty && GoogleDriveOAuth.redirect.isNotEmpty),
+    SyncProviderKind.oneDrive => OneDriveOAuth.configured,
+    SyncProviderKind.dropbox => DropboxOAuth.configured,
+    _ => false,
+  };
   @override
   ConsumerState<CloudConnectButton> createState() => _CloudConnectState();
 }
@@ -36,19 +45,14 @@ class _CloudConnectState extends ConsumerState<CloudConnectButton> {
     ),
     _ => (id: DropboxOAuth.clientId, redirect: DropboxOAuth.redirect),
   };
-  bool get _configured =>
-      _registration.id.trim().isNotEmpty && _registration.redirect.isNotEmpty;
+  bool get _configured => CloudConnectButton.registered(widget.kind);
   String t(String fa, String en) =>
       Localizations.localeOf(context).languageCode == 'fa' ? fa : en;
 
-  Future<void> connect() async {
-    if (busy || _authInProgress) return;
-    setState(() {
-      busy = true;
-      status = '';
-    });
-    _authInProgress = true;
-    try {
+  Future<Map<String, String>> _signIn() async {
+    if (AndroidFolder.supported && widget.kind == SyncProviderKind.googleDrive) {
+      return GoogleDriveBackupTarget.connectAndroid();
+    }
       final redirect = Uri.parse(_registration.redirect);
       final desktop =
           !kIsWeb &&
@@ -86,9 +90,20 @@ class _CloudConnectState extends ConsumerState<CloudConnectButton> {
         callbackUrlScheme: desktop ? redirect.toString() : redirect.scheme,
         options: const FlutterWebAuth2Options(useWebview: false, timeout: 300),
       );
-      final credentials = await oauth.exchange(
+      return oauth.exchange(
         attempt: attempt, callback: Uri.parse(callback), appId: appId,
       );
+  }
+
+  Future<void> connect() async {
+    if (busy || _authInProgress) return;
+    setState(() {
+      busy = true;
+      status = '';
+    });
+    _authInProgress = true;
+    try {
+      final credentials = await _signIn();
       if (!mounted) return;
       final controller = ref.read(syncSettingsProvider.notifier);
       final validation = await createBackupTarget(
@@ -121,7 +136,7 @@ class _CloudConnectState extends ConsumerState<CloudConnectButton> {
       if (mounted) {
         setState(
           () => status = t(
-            'اتصال کامل نشد؛ ممکن است ورود لغو شده باشد یا تنظیمات انتشار و شبکه نیاز به بررسی داشته باشد.',
+            'ورود کامل نشد. شبکه و ثبت برنامه نزد سرویس را بررسی کنید یا از گزینهٔ ارسال فایل استفاده کنید.',
             'Connection did not complete. Sign-in may have been cancelled; check release configuration and network.',
           ),
         );

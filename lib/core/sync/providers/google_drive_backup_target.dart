@@ -1,3 +1,4 @@
+import 'android_folder.dart';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -56,9 +57,55 @@ class GoogleDriveBackupTarget implements BackupTarget {
     }
   }
 
+  String? _nativeToken;
+
+  // A Play services grant can change account. Pin the Drive user ID before
+  // allowing even one background upload. Tokens never go into preferences.
+  static Future<String> _identity(Dio dio, String token) async {
+    try {
+      final result = await dio.getUri<Map<String, dynamic>>(
+        Uri.https(_host, '/drive/v3/about', {'fields': 'user(permissionId)'}),
+        options: Options(followRedirects: false, validateStatus: (s) => s == 200,
+          headers: {'Authorization': 'Bearer $token'}),
+      );
+      final user = result.data?['user'];
+      final id = user is Map ? user['permissionId'] : null;
+      if (id is String && id.isNotEmpty) return id;
+    } catch (_) {
+      // No request or token details in UI, logs or sync state.
+    }
+    throw StateError('drive_account_unavailable');
+  }
+
+  static Future<String> _authorize(bool interactive) async {
+    final token = await AndroidFolder.channel.invokeMethod<String>(
+        'authorizeDrive', {'interactive': interactive});
+    if (token == null || token.isEmpty) throw StateError('drive_reconnect');
+    return token;
+  }
+
+  static Future<Map<String, String>> connectAndroid() async {
+    final token = await _authorize(true);
+    final client = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30)));
+    try {
+      return {'androidDriveUser': await _identity(client, token)};
+    } finally {
+      client.close();
+    }
+  }
+
   Future<String> _loadToken() async {
     final temporary = profile.id == 'oauth-validation';
     final values = temporary ? credentials : await _store.read(profile.id);
+    final identity = values['androidDriveUser'];
+    if (identity != null) {
+      if (_nativeToken != null) return _nativeToken!;
+      final token = await _authorize(false);
+      if (await _identity(_dio, token) != identity) throw StateError('drive_account_changed');
+      _nativeToken = token;
+      return token;
+    }
     final expires = DateTime.tryParse(values['expiresAt'] ?? '');
     final token = values['accessToken'] ?? '';
     if (token.isNotEmpty &&

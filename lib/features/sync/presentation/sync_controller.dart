@@ -1,3 +1,4 @@
+import '../../../core/sync/providers/android_folder.dart';
 // Public parameter names remain stable for callers and stored-model compatibility.
 // ignore_for_file: prefer_initializing_formals
 import '../../../core/sync/sync_scope.dart';
@@ -228,7 +229,29 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     await _persistConnections();
   }
 
-  Future<void> removeConnection(String id) async {
+  Future<String?> connectFolder() => _exclusive(() async {
+    final picked = await AndroidFolder.pick();
+    if (picked == null) return null;
+    for (final other in state.connections.where((e) => e.kind == SyncProviderKind.androidFolder)) {
+      if ((await _credentialsStore.read(other.id))['tree'] == picked.uri) return other.name;
+    }
+    try {
+      final name = await picked.label();
+      await addConnection(name: name, kind: SyncProviderKind.androidFolder,
+          purpose: SyncTargetPurpose.backup, config: const {},
+          credentials: {'tree': picked.uri});
+      return name;
+    } catch (_) {
+      await picked.release();
+      rethrow;
+    }
+  });
+
+  Future<void> removeConnection(String id) => _exclusive(() async {
+    if (state.connectionById(id)?.kind == SyncProviderKind.androidFolder) {
+      final tree = (await _credentialsStore.read(id))['tree'];
+      if (tree != null) await AndroidFolder(tree).release();
+    }
     await _credentialsStore.delete(id);
     var remaining = state.connections.where((item) => item.id != id).toList();
     if (remaining.isNotEmpty && remaining.every((item) => !item.isPrimary)) {
@@ -239,7 +262,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     }
     state = state.copyWith(connections: remaining);
     await _persistConnections();
-  }
+  });
 
   Future<void> setConnectionEnabled(String id, bool enabled) async {
     state = state.copyWith(
@@ -758,6 +781,19 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       return false;
     }
   }
+
+  Future<bool> sendToCloudApp(SyncProviderKind kind) => _exclusive(() async {
+    state = state.copyWith(busyConnectionId: 'cloud-share', clearActionMessage: true);
+    try {
+      final package = await _backupService.createEncryptedBackup();
+      final date = package.summary.createdAtUtc;
+      // Opening the provider is not proof of upload. Never advance lastBackupAt.
+      return await AndroidFolder.send(kind, BackupObject(bytes: package.bytes,
+          fileName: _backupFileName(date), createdAtUtc: date));
+    } finally {
+      state = state.copyWith(clearBusyConnection: true);
+    }
+  });
 
   Future<bool> shareEncryptedBackup() =>
       _exclusive(() => _shareEncryptedBackup());

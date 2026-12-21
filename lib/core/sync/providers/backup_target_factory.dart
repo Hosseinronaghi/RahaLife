@@ -1,3 +1,4 @@
+import 'android_folder.dart';
 import 'backup_target.dart';
 import 'custom_http_backup_target.dart';
 import 'dropbox_backup_target.dart';
@@ -15,6 +16,8 @@ BackupTarget createBackupTarget({
 }) {
   validateTransportSecurity(profile);
   return switch (profile.kind) {
+    SyncProviderKind.androidFolder when AndroidFolder.supported =>
+        AndroidFolder(credentials['tree'] ?? ''),
     SyncProviderKind.dropbox => DropboxBackupTarget(
       profile: profile,
       credentials: credentials,
@@ -50,6 +53,7 @@ BackupTarget createBackupTarget({
 
 bool supportsAutomaticBackup(SyncProviderKind kind) => switch (kind) {
   SyncProviderKind.iCloud => ICloudBackupTarget.supported,
+  SyncProviderKind.androidFolder => AndroidFolder.supported,
   SyncProviderKind.dropbox ||
   SyncProviderKind.googleDrive ||
   SyncProviderKind.oneDrive ||

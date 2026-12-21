@@ -142,8 +142,11 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
   }
 
   Future<void> setLocale(Locale locale) async {
+    if (locale.languageCode == state.locale.languageCode) return;
     state = state.copyWith(locale: locale);
     final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('calendar.display.system');
+    await preferences.setString('calendar.display.system.language', locale.languageCode);
     await preferences.setString(_localeKey, locale.languageCode);
   }
 

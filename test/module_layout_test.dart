@@ -1,3 +1,5 @@
+import 'package:raha_life/features/sync/presentation/sync_center_screen.dart';
+import 'package:raha_life/core/sync/providers/backup_target.dart';
 import 'package:raha_life/core/persistence/drift_entity_repository.dart';
 import 'package:raha_life/features/entertainment/entertainment_screen.dart';
 import 'package:raha_life/core/localization/locale_formatters.dart';
@@ -48,6 +50,7 @@ void main() {
     for (final page in [
       EntertainmentScreen(repository: _MediaFixture()),
       const TodayScreen(),
+      const SyncCenterScreen(),
       const DeskScreen(),
       const CalendarScreen(),
       const NotesScreen(),
@@ -146,7 +149,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         if (page is TodayScreen) {
-          expect(find.text('مسیر روز'), findsOneWidget);
+          expect(find.text('مسیر روز'), findsNothing);
+          expect(find.text('باقی‌مانده'), findsNothing);
+          expect(find.byType(FilterChip), findsNothing);
+        } else if (page is SyncCenterScreen) {
+          expect(find.text('همگام‌سازی خودکار'), findsOneWidget);
         } else if (page is DeskScreen) {
           expect(find.text('ثبت سریع'), findsOneWidget);
         } else if (page is! CalendarScreen && page is! EntertainmentScreen) {
@@ -170,8 +177,19 @@ void main() {
         }
         await snapshot(page.runtimeType.toString());
         if (page is TodayScreen) {
-          expect(tester.getTopLeft(find.text('مسیر روز')).dy,
-              greaterThan(tester.getTopLeft(find.text('برنامهٔ روز')).dy));
+          final today = find.byKey(const ValueKey('home-day-0'));
+          final tomorrow = find.byKey(const ValueKey('home-day-1'));
+          expect(tester.getTopLeft(today).dy, lessThan(tester.getTopLeft(find.text('برنامهٔ روز')).dy));
+          expect(tester.getSize(today), tester.getSize(tomorrow));
+          expect(tester.getTopLeft(today).dy, greaterThan(tester.getTopLeft(find.byKey(const ValueKey('home-date'))).dy));
+          final date = find.byKey(const ValueKey('home-date'));
+          final original = tester.widget<Text>(date).data;
+          await tester.tap(tomorrow);
+          await tester.pumpAndSettle();
+          expect(tester.widget<Text>(date).data, isNot(original));
+          await tester.tap(today);
+          await tester.pumpAndSettle();
+          expect(tester.widget<Text>(date).data, original);
           final footer = find.text('ساخت اولین پشتیبان');
           await tester.scrollUntilVisible(footer, 370,
               scrollable: find.byType(Scrollable).first);
@@ -182,6 +200,23 @@ void main() {
           expect(buttons, findsNWidgets(2));
           expect(tester.getSize(buttons.first), tester.getSize(buttons.last));
           await snapshot('HomeFooterScreen');
+        } else if (page is SyncCenterScreen) {
+          final first = find.text('فضای ابری شخصی');
+          await tester.scrollUntilVisible(first, 200, scrollable: find.byType(Scrollable).first);
+          await tester.ensureVisible(first);
+          await tester.pumpAndSettle();
+          await snapshot('CloudScreen');
+          for (final kind in [SyncProviderKind.googleDrive, SyncProviderKind.dropbox, SyncProviderKind.oneDrive]) {
+            final button = find.byKey(ValueKey(kind));
+            await tester.ensureVisible(button);
+            await tester.pumpAndSettle();
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+            expect(find.text('پیش‌نمایش فایل پشتیبان'), findsOneWidget);
+            expect(find.text('انتخاب محل ذخیره'), findsOneWidget);
+            Navigator.pop(tester.element(find.byType(BottomSheet)));
+            await tester.pumpAndSettle();
+          }
         } else if (page is DeskScreen) {
           await tester.tap(find.text('چک‌لیست'));
           await tester.pumpAndSettle();

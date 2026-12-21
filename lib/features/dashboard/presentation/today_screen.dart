@@ -1,3 +1,4 @@
+import '../../calendar/domain/calendar_system.dart';
 import '../../../core/widgets/action_grid.dart';
 import '../../home/presentation/entry_details_sheet.dart';
 import '../../medication/domain/medication_dose.dart';
@@ -34,7 +35,6 @@ class TodayScreen extends ConsumerStatefulWidget {
 }
 
 class _TodayState extends ConsumerState<TodayScreen> {
-  bool pendingOnly = false, chronological = true;
   int offset = 0, capacity = 6;
   List<String> slots = [
     'affairs',
@@ -229,17 +229,8 @@ class _TodayState extends ConsumerState<TodayScreen> {
       'cycle': ['یادآوری‌های شخصی', 'Personal reminders'],
       'note': ['یادداشت‌ها', 'Notes'],
     };
-    final order = sectionNames.keys.toList();
-    final items = daily.where((e) => !pendingOnly || !e.done).toList();
-    items.sort((a, b) {
-      if (chronological) return a.at.compareTo(b.at);
-      final x = order.indexOf(agendaSection(a.type)),
-          y = order.indexOf(agendaSection(b.type));
-      final group = (x < 0 ? 99 : x).compareTo(y < 0 ? 99 : y);
-      return group == 0 ? a.at.compareTo(b.at) : group;
-    });
+    final items = [...daily]..sort((a, b) => a.at.compareTo(b.at));
     final done = daily.where((e) => e.completed).length;
-    // The agenda stream is chronological; grouping is only for the list.
     final next = daily
         .where((e) => !e.done && !e.at.isBefore(now) && e.type != 'birthday')
         .firstOrNull;
@@ -268,47 +259,24 @@ class _TodayState extends ConsumerState<TodayScreen> {
         .toList();
     final dayWidgets = <Widget>[
       Container(
+        key: const ValueKey('today-summary'),
         padding: EdgeInsets.all(MediaQuery.sizeOf(c).width < 550 ? 16 : 24),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          gradient: LinearGradient(
-            colors: [
-              scheme.primaryContainer,
-              scheme.tertiaryContainer.withValues(alpha: .6),
-            ],
-          ),
+          color: Color.alphaBlend(scheme.primary.withValues(alpha: .045), scheme.surfaceContainerLowest),
+          border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
+          borderRadius: BorderRadius.circular(24),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               primaryDateLabel(date, locale),
-              style: Theme.of(c).textTheme.titleLarge,
+              key: const ValueKey('home-date'),
+              style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
-            if (next != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                '${tr(c, 'برنامهٔ بعدی', 'Up next')} · ${localizedTime(next.at, locale)}',
-                style: Theme.of(c).textTheme.labelLarge,
-              ),
-              Text(
-                next.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-            if (daily.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              LinearProgressIndicator(
-                value: done / daily.length,
-                minHeight: 6,
-                borderRadius: BorderRadius.circular(6),
-                semanticsLabel: tr(c, 'پیشرفت روز', 'Daily progress'),
-              ),
-            ],
+            const SizedBox(height: 16),
+            _DayStrip(now: now, offset: offset,
+              onChanged: (i) => setState(() => offset = i)),
             const SizedBox(height: 12),
             IntrinsicHeight(child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -324,42 +292,30 @@ class _TodayState extends ConsumerState<TodayScreen> {
                 )),
               ],
             )),
-            const SizedBox(height: 16),
-            Divider(color: scheme.onPrimaryContainer.withValues(alpha: .15)),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(tr(c, 'مسیر روز', 'Your day'), style: Theme.of(c).textTheme.titleMedium),
-                FilterChip(label: Text(tr(c, 'باقی‌مانده', 'Pending')),
-                  selected: pendingOnly,
-                  onSelected: (value) => setState(() => pendingOnly = value)),
-                IconButton.filledTonal(
-                  tooltip: chronological ? tr(c, 'گروه‌بندی بر اساس موضوع', 'Group by category')
-                      : tr(c, 'مرتب‌سازی زمانی', 'Sort by time'),
-                  icon: Icon(chronological ? Icons.category_outlined : Icons.schedule),
-                  onPressed: () => setState(() => chronological = !chronological),
+            if (daily.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              LinearProgressIndicator(
+                value: done / daily.length,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(6),
+                semanticsLabel: tr(c, 'پیشرفت روز', 'Daily progress'),
+              ),
+            ],
+            if (next != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                '${tr(c, 'برنامهٔ بعدی', 'Up next')} · ${localizedTime(next.at, locale)}',
+                style: Theme.of(c).textTheme.labelLarge,
+              ),
+              Text(
+                next.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            SingleChildScrollView(scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (var i = 0; i < 7; i++)
-                  Padding(padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: SizedBox(width: 144, height: 48, child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: offset == i ? scheme.primary : scheme.surface,
-                        foregroundColor: offset == i ? scheme.onPrimary : scheme.onSurface,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      onPressed: () => setState(() => offset = i),
-                      child: FittedBox(fit: BoxFit.scaleDown,
-                        child: Text(i == 0 ? tr(c, 'امروز', 'Today') :
-                          primaryDateLabel(DateTime(now.year, now.month, now.day + i), locale))),
-                    )),
-                  ),
-              ]),
-            ),
+              ),
+            ],
           ],
         ),
       ),
@@ -372,14 +328,6 @@ class _TodayState extends ConsumerState<TodayScreen> {
           icon: const Icon(Icons.refresh),
           label: Text(
             tr(c, 'برنامه خوانده نشد؛ تلاش دوباره', 'Retry loading agenda'),
-          ),
-        )
-      else if (items.isEmpty && daily.isNotEmpty)
-        TextButton.icon(
-          onPressed: () => setState(() => pendingOnly = false),
-          icon: const Icon(Icons.filter_alt_off_outlined),
-          label: Text(
-            tr(c, 'موردی باقی نمانده، نمایش همه', 'Nothing pending, show all'),
           ),
         )
       else if (items.isEmpty)
@@ -416,17 +364,6 @@ class _TodayState extends ConsumerState<TodayScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!chronological &&
-                      (itemIndex == 0 ||
-                          agendaSection(items[itemIndex - 1].type) !=
-                              agendaSection(item.type)))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 18, 8, 10),
-                      child: Text(
-                        tr(c, section[0], section[1]),
-                        style: Theme.of(c).textTheme.titleMedium,
-                      ),
-                    ),
                   Card(
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
@@ -460,7 +397,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
                       subtitle: Text(
                         [
                           localizedTime(item.at, locale),
-                          if (chronological) tr(c, section[0], section[1]),
+                          tr(c, section[0], section[1]),
                           if (item.doseOutcome == DoseOutcome.notTaken)
                             tr(c, 'مصرف نشد', 'Not taken'),
                           if (item.doseOutcome == DoseOutcome.postponed)
@@ -620,16 +557,73 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext c) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
     decoration: BoxDecoration(
-      color: Theme.of(c).colorScheme.surface.withValues(alpha: .7),
+      color: Theme.of(c).colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value, style: Theme.of(c).textTheme.titleLarge),
+        Text(value, style: Theme.of(c).textTheme.titleLarge?.copyWith(color: Theme.of(c).colorScheme.primary)),
         const SizedBox(width: 10),
         Flexible(child: Text(label)),
       ],
     ),
   );
+}
+
+
+class _DayStrip extends StatelessWidget {
+  const _DayStrip({required this.now, required this.offset, required this.onChanged});
+  final DateTime now;
+  final int offset;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    final fa = locale.languageCode == 'fa';
+    final scheme = Theme.of(context).colorScheme;
+    final cal = fa ? CalendarSystem.solar : CalendarSystem.gregorian;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(builder: (c, box) {
+      final count = ((box.maxWidth + 8) / (94 * scale)).floor().clamp(1, 7);
+      final width = (box.maxWidth + 8) / count - 8;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (var i = 0; i < 7; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Builder(builder: (c) {
+              final day = DateTime(now.year, now.month, now.day + i);
+              final d = cal.parts(day);
+              final date = localizeDigits('${d.day} ${cal.monthName(d.month, fa)}', locale);
+              final active = i == offset;
+              final label = i == 0 ? AppLocalizations.of(c).today :
+                  (fa ? const ['دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه','یکشنبه']
+                      : const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])[day.weekday - 1];
+              return SizedBox(width: width, height: 66 * scale.clamp(1.0, 2.0).toDouble(),
+                child: Semantics(selected: active, child: FilledButton(
+                  key: ValueKey('home-day-$i'),
+                  onPressed: () => onChanged(i),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: active ? scheme.primary : scheme.surfaceContainer,
+                    foregroundColor: active ? scheme.onPrimary : scheme.onSurface,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Text(date, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                    ],
+                  )),
+                )),
+              );
+            }),
+          ],
+        ]),
+      );
+    });
+  }
 }

@@ -1,3 +1,4 @@
+import '../../../core/sync/providers/android_folder.dart';
 import 'package:raha_life/core/widgets/action_grid.dart';
 import 'sync_quarantine_sheet.dart';
 import 'restore_preview_dialog.dart';
@@ -518,6 +519,140 @@ class SyncCenterScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _linkFolder(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final name = await ref.read(syncSettingsProvider.notifier).connectFolder();
+      if (!context.mounted || name == null) return;
+      messenger.showSnackBar(SnackBar(content: Text(_t(context,
+          'پوشهٔ «$name» به مقصدهای پشتیبان افزوده شد.',
+          'Backup folder ready: $name'))));
+    } catch (_) {
+      if (!context.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(_t(context,
+          'اجازهٔ خواندن و نوشتن پوشه در دسترس نیست. پوشهٔ دیگری انتخاب کنید یا فایل را بفرستید.',
+          'Choose another writable folder or send the file instead.'))));
+    }
+  }
+
+  Future<void> _cloudActions(BuildContext context, WidgetRef ref,
+      SyncProviderKind kind) async {
+    final name = AndroidFolder.apps[kind]!;
+    String t(String fa, String en) => _t(context, fa, en);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(name, style: Theme.of(sheet).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(t('برای پشتیبان‌گیری، فایل رمزگذاری‌شده را در حساب خود ذخیره کنید. کلید بازیابی را جدا نگه دارید.',
+              'Save the encrypted file to your account. Keep the recovery key separately.')),
+          const SizedBox(height: 14),
+          if (AndroidFolder.supported) ...[
+            FilledButton.icon(key: const ValueKey('send-cloud-app'),
+              onPressed: () => Navigator.pop(sheet, 'send'),
+              icon: const Icon(Icons.send_outlined),
+              label: Text(t('ارسال به برنامهٔ $name', 'Send to $name app'))),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(sheet, 'export'),
+            icon: const Icon(Icons.save_alt),
+            label: Text(t('انتخاب محل ذخیره', 'Choose save location'))),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(sheet, 'restore'),
+            icon: const Icon(Icons.restore),
+            label: Text(t('پیش‌نمایش فایل پشتیبان', 'Preview a backup file'))),
+          const SizedBox(height: 12),
+          Text(t('در انتخاب‌گر فایل، $name را از فهرست مکان‌ها انتخاب کنید. اگر در فهرست نیست، فایل را در برنامهٔ سرویس ذخیره یا دانلود کنید.',
+            'In the file picker, select $name under locations. If unavailable, use the provider app to save or download the file.'),
+            style: Theme.of(sheet).textTheme.bodySmall),
+          if (CloudConnectButton.registered(kind)) ...[
+            const Divider(height: 28),
+            CloudConnectButton(kind: kind),
+          ],
+        ]),
+      )),
+    );
+    if (!context.mounted || action == null) return;
+    if (action == 'restore') return _importBackup(context, ref);
+    if (action == 'export') return _exportBackup(context, ref);
+    if (action != 'send') return;
+    try {
+      final opened = await ref.read(syncSettingsProvider.notifier).sendToCloudApp(kind);
+      if (!context.mounted) return;
+      if (opened) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(
+          'ذخیره را در $name تکمیل و بررسی کنید.', 'Finish and check the upload in $name.'))));
+        return;
+      }
+      final save = await showDialog<bool>(
+        context: context, builder: (d) => AlertDialog(
+          title: Text(name),
+          content: Text(t('برنامهٔ $name برای دریافت این فایل در دسترس نیست. محل ذخیره را خودتان انتخاب می‌کنید؟',
+              '$name cannot receive this file. Choose a save location instead?')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('لغو', 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('انتخاب محل ذخیره', 'Choose location'))),
+          ],
+        ),
+      );
+      if (context.mounted && save == true) await _exportBackup(context, ref);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(
+        'ایجاد یا ارسال پشتیبان انجام نشد. فضای خالی دستگاه را بررسی کنید.',
+        'Could not prepare or send the backup. Check device storage.'))));
+    }
+  }
+
+  Widget _cloudCard(BuildContext context, WidgetRef ref, bool busy) {
+    String t(String fa, String en) => _t(context, fa, en);
+    return _SectionCard(
+      title: t('فضای ابری شخصی', 'Personal cloud'),
+      icon: Icons.cloud_outlined,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(t('سرویس خود را برای ذخیره یا بازیابی پشتیبان رمزگذاری‌شده انتخاب کنید.',
+            'Choose where to save or open an encrypted backup.')),
+        const SizedBox(height: 12),
+        ButtonRows(children: [
+          for (final entry in AndroidFolder.apps.entries)
+            OutlinedButton.icon(
+              key: ValueKey(entry.key),
+              onPressed: busy ? null : () => _cloudActions(context, ref, entry.key),
+              icon: const Icon(Icons.cloud_outlined, size: 19),
+              label: Text(entry.value, textAlign: TextAlign.center),
+            ),
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => _exportBackup(context, ref),
+            icon: const Icon(Icons.folder_open_outlined, size: 19),
+            label: Text(t('سایر فضاها', 'Other locations'), textAlign: TextAlign.center)),
+          if (ICloudBackupTarget.supported)
+            OutlinedButton.icon(
+              onPressed: busy || ref.watch(syncSettingsProvider).connections.any(
+                  (e) => e.kind == SyncProviderKind.iCloud) ? null : () => _connectICloud(context, ref),
+              icon: const Icon(Icons.apple_rounded), label: const Text('iCloud')),
+        ]),
+        if (AndroidFolder.supported) ...[
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const ValueKey('link-cloud-folder'),
+            onPressed: busy ? null : () => _linkFolder(context, ref),
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: Text(t('اتصال پوشهٔ پشتیبان', 'Link backup folder'))),
+          const SizedBox(height: 8),
+          Text(t('برای پشتیبان‌گیری خودکار، پوشه‌ای با اجازهٔ خواندن و نوشتن انتخاب کنید. فقط بعضی سرویس‌ها این دسترسی را می‌دهند. ذخیره در پوشهٔ محلی به معنی آپلود ابری نیست.',
+            'Automatic backups require a writable folder. Only some providers support this. Saving locally does not confirm a cloud upload.'),
+            style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ]),
+    );
+  }
+
   Widget _simple(BuildContext context, WidgetRef ref) {
     final state = ref.watch(syncSettingsProvider);
     final notifier = ref.read(syncSettingsProvider.notifier);
@@ -670,6 +805,8 @@ class SyncCenterScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          _cloudCard(context, ref, busy),
           const SizedBox(height: 16),
           _SectionCard(
             title: _t(context, 'پشتیبان‌گیری از اطلاعات', 'Back up your data'),
@@ -951,85 +1088,7 @@ class SyncCenterScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 14),
-          _SectionCard(
-            title: _t(context, 'فضای ابری شخصی', 'Personal cloud'),
-            icon: Icons.cloud_outlined,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  _t(
-                    context,
-                    'بدون نیاز به سرور رها، فایل پشتیبان را از پنجره ذخیره سیستم مستقیماً در Google Drive، OneDrive، Dropbox یا iCloud خودتان قرار دهید. اگر سرویس به Files سیستم متصل باشد، همین حالا قابل استفاده است.',
-                    'Without any Raha server, save the encrypted backup through the system file picker directly to your Google Drive, OneDrive, Dropbox or iCloud when that service is available in the OS file picker.',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final twoColumns = constraints.maxWidth >= 560;
-                    final width = twoColumns
-                        ? (constraints.maxWidth - 12) / 2
-                        : constraints.maxWidth;
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 10,
-                      children: [
-                        for (final kind in const [
-                          SyncProviderKind.dropbox,
-                          SyncProviderKind.oneDrive,
-                          SyncProviderKind.googleDrive,
-                        ])
-                          SizedBox(
-                            width: width,
-                            child: CloudConnectButton(
-                              key: ValueKey(kind),
-                              kind: kind,
-                            ),
-                          ),
-                        if (ICloudBackupTarget.supported)
-                          SizedBox(
-                            width: width,
-                            child: OutlinedButton.icon(
-                              onPressed:
-                                  busy ||
-                                      state.connections.any(
-                                        (item) =>
-                                            item.kind ==
-                                            SyncProviderKind.iCloud,
-                                      )
-                                  ? null
-                                  : () => _connectICloud(context, ref),
-                              icon: const Icon(Icons.apple_rounded),
-                              label: Text(
-                                _t(context, 'اتصال iCloud', 'Connect iCloud'),
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 14),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : () => _exportBackup(context, ref),
-                  icon: const Icon(Icons.folder_open_rounded),
-                  label: Text(
-                    _t(context, 'انتخاب محل ذخیره', 'Choose save location'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _t(
-                    context,
-                    'ورود مستقیم Dropbox، OneDrive و Google Drive به ثبت اپ توسط ناشر نیاز دارد. ذخیره فایل پشتیبان با انتخاب‌گر سیستم مستقل از این تنظیمات است.',
-                    'Direct Dropbox, OneDrive and Google Drive sign-in require publisher app registration. Saving a backup through the system picker is independent.',
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
+          _cloudCard(context, ref, busy),
           const SizedBox(height: 14),
           _SectionCard(
             title: _t(context, 'سرور و فضای شخصی', 'Personal server & storage'),
@@ -1760,6 +1819,7 @@ class _ConnectionTile extends StatelessWidget {
   }
 
   String _providerLabel(SyncProviderKind kind) => switch (kind) {
+    SyncProviderKind.androidFolder => t('پوشهٔ اندروید', 'Android folder'),
     SyncProviderKind.dropbox => 'Dropbox',
     SyncProviderKind.iCloud => 'iCloud',
     SyncProviderKind.googleDrive => 'Google Drive',
@@ -1782,6 +1842,7 @@ class _ConnectionTile extends StatelessWidget {
   IconData _providerIcon(SyncProviderKind kind) => switch (kind) {
     SyncProviderKind.webDav ||
     SyncProviderKind.nextcloud => Icons.cloud_sync_rounded,
+    SyncProviderKind.androidFolder => Icons.folder_outlined,
     SyncProviderKind.s3 => Icons.storage_rounded,
     SyncProviderKind.sftp => Icons.terminal_rounded,
     SyncProviderKind.rahaServer => Icons.hub_rounded,

@@ -16,11 +16,10 @@ else:
     redirect = 'com.raha.life.oauth:/callback'
 if not client or not redirect:
     client = redirect = ''  # Unconfigured builds keep direct sign-in disabled.
-# Validate the native Windows/Linux loopback path first. Do not enable an
-# untested registration/callback type on other platforms.
+# Android uses a public mobile registration and the app callback, not loopback.
 onedrive_client = (
     os.environ.get('RAHA_ONEDRIVE_CLIENT_ID', '').strip()
-    if platform in ('linux', 'windows') else ''
+    if platform in ('linux', 'windows', 'android') else ''
 )
 google_drive_client = (
     os.environ.get('RAHA_GOOGLE_DRIVE_CLIENT_ID', '').strip()
@@ -32,10 +31,13 @@ destination.write_text(json.dumps({
     'RAHA_DROPBOX_CLIENT_ID': client,
     'RAHA_DROPBOX_REDIRECT_URI': redirect,
     'RAHA_ONEDRIVE_CLIENT_ID': onedrive_client,
-    'RAHA_ONEDRIVE_REDIRECT_URI': 'http://127.0.0.1:43829/callback'
+    'RAHA_ONEDRIVE_REDIRECT_URI': ('com.raha.life.oauth:/callback' if platform == 'android'
+        else 'http://127.0.0.1:43829/callback')
     if onedrive_client else '',
     'RAHA_GOOGLE_DRIVE_CLIENT_ID': google_drive_client,
     'RAHA_GOOGLE_DRIVE_REDIRECT_URI': 'http://127.0.0.1:43829/callback'
     if google_drive_client else '',
 }), encoding='utf-8')
 print(f'OAuth build configuration written for {platform}; no client secret is embedded.')
+
+print('OAuth registration present: Dropbox=%s OneDrive=%s' % (bool(client), bool(onedrive_client)))
