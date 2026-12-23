@@ -49,6 +49,8 @@ void main() {
       dateTime: DateTime(2026, 1, 31),
       reminder: const ReminderPlan(repeat: ReminderRepeat.monthly),
     );
+    expect(entry.occursOn(DateTime(2026, 2, 28)), isTrue);
+    expect(entry.occursOn(DateTime(2028, 2, 29)), isTrue);
     expect(entry.occursOn(DateTime(2026, 3, 3)), isFalse);
     expect(entry.occursOn(DateTime(2026, 3, 31)), isTrue);
   });

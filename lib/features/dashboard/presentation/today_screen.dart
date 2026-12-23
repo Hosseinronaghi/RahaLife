@@ -263,18 +263,18 @@ class _TodayState extends ConsumerState<TodayScreen> {
         key: const ValueKey('today-summary'),
         padding: EdgeInsets.all(MediaQuery.sizeOf(c).width < 550 ? 16 : 24),
         decoration: BoxDecoration(
-          color: Color.alphaBlend(scheme.primary.withValues(alpha: .045), scheme.surfaceContainerLowest),
+          color: scheme.surfaceContainerLow,
           border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
           borderRadius: BorderRadius.circular(24),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
+            Semantics(header: true, child: Text(
               primaryDateLabel(date, locale),
               key: const ValueKey('home-date'),
-              style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
+              style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+            )),
             const SizedBox(height: 16),
             _DayStrip(now: now, offset: offset,
               onChanged: (i) => setState(() => offset = i)),

@@ -1,3 +1,4 @@
+import '../../../core/notifications/reminder_models.dart';
 import 'package:raha_life/core/widgets/action_grid.dart';
 import '../../../core/widgets/module_band.dart';
 import 'package:go_router/go_router.dart';
@@ -164,17 +165,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
             children: [
               Container(
-                decoration: BoxDecoration(color: scheme.primaryContainer,
+                decoration: BoxDecoration(color: scheme.surfaceContainerLow,
+                    border: Border.all(color: scheme.outlineVariant),
                     borderRadius: BorderRadius.circular(22)),
                 padding: const EdgeInsets.all(16),
                 child: Column(children: [
                   Text('$week ${formatted(system)}', key: const ValueKey('calendar-date'), textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(color: scheme.onPrimaryContainer)),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(color: scheme.onSurface)),
                   const SizedBox(height: 8),
                   Wrap(alignment: WrapAlignment.center, spacing: 16, runSpacing: 4, children: [
                     for (final other in others)
                       Text(formatted(other), style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: scheme.onPrimaryContainer)),
+                          color: scheme.onSurface)),
                   ]),
                 ]),
               ),
@@ -292,6 +294,17 @@ class _Days extends StatelessWidget {
     final fa = locale.languageCode == 'fa';
     final labels = fa ? const ['ش','ی','د','س','چ','پ','ج'] : const ['Mo','Tu','We','Th','Fr','Sa','Su'];
     final part = system.parts(selected);
+    // Avoid rescanning every single-date event for each calendar cell.
+    final once = <DateTime>{};
+    final repeating = <HomeEntry>[];
+    for (final entry in entries) {
+      if (entry.type == HomeEntryType.birthday || entry.type == HomeEntryType.habit ||
+          entry.reminder.repeat != ReminderRepeat.none) {
+        repeating.add(entry);
+      } else {
+        once.add(DateUtils.dateOnly(entry.dateTime));
+      }
+    }
     final anchor = weekly ? selected : system.date(part.year, part.month, 1);
     final offset = (anchor.weekday - (fa ? 6 : 1)) % 7;
     final days = system.length(part.year, part.month);
@@ -306,7 +319,7 @@ class _Days extends StatelessWidget {
         shrinkWrap: true, padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 7, mainAxisExtent: 46, mainAxisSpacing: 2, crossAxisSpacing: 2),
+          crossAxisCount: 7, mainAxisExtent: 48, mainAxisSpacing: 2, crossAxisSpacing: 2),
         itemCount: weekly ? 7 : ((days + offset + 6) ~/ 7) * 7,
         itemBuilder: (c, i) {
           if (!weekly && (i < offset || i >= offset + days)) return const SizedBox.shrink();
@@ -316,10 +329,11 @@ class _Days extends StatelessWidget {
           final enabled = !date.isBefore(first) && !date.isAfter(last);
           final ink = active ? scheme.onPrimary : current ? scheme.onPrimaryContainer : scheme.onSurface;
           final value = system.parts(date);
-          final hasEvents = entries.any((e) => e.occursOn(date));
+          final hasEvents = once.contains(DateUtils.dateOnly(date)) || repeating.any((e) => e.occursOn(date));
           return Semantics(
             selected: active, button: true, enabled: enabled,
             label: localizeDigits('${value.day} ${system.monthName(value.month, fa)} ${value.year}', locale),
+            hint: hasEvents ? (fa ? 'دارای برنامه' : 'Has events') : null,
             child: Material(
               borderRadius: BorderRadius.circular(14),
               color: active ? scheme.primary : current ? scheme.primaryContainer : Colors.transparent,

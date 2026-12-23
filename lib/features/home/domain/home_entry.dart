@@ -202,18 +202,11 @@ class HomeEntry {
     if (repeat == ReminderRepeat.monthly || repeat == ReminderRepeat.yearly) {
       if (calendar == 'jalali') {
         final a = Jalali.fromDateTime(dateTime), b = Jalali.fromDateTime(date);
-        final day = type == HomeEntryType.birthday
-            ? a.day.clamp(1, Jalali(b.year, a.month, 1).monthLength)
-            : a.day;
+        final day = a.day.clamp(1, Jalali(b.year, b.month, 1).monthLength);
         return day == b.day &&
             (repeat == ReminderRepeat.monthly || a.month == b.month);
       }
-      final day = type == HomeEntryType.birthday
-          ? dateTime.day.clamp(
-              1,
-              DateTime(date.year, dateTime.month + 1, 0).day,
-            )
-          : dateTime.day;
+      final day = dateTime.day.clamp(1, DateTime(date.year, date.month + 1, 0).day);
       return day == date.day &&
           (repeat == ReminderRepeat.monthly || dateTime.month == date.month);
     }
