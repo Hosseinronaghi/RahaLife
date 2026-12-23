@@ -16,6 +16,8 @@ class BrandingTest(unittest.TestCase):
    self.assertEqual(manifest.read_text().count('android.permission.RECORD_AUDIO'),1);self.assertIn('android:label="Raha Life"',manifest.read_text());self.assertIn('com.raha.raha_life',manifest.read_text())
    self.assertEqual(manifest.read_text().count('android:allowBackup="false"'),1)
    self.assertEqual(manifest.read_text().count('com.linusu.flutter_web_auth_2.CallbackActivity'),1)
+   for value in ('com.raha.raha_life.ReminderRefillJob','android.permission.BIND_JOB_SERVICE','android.permission.RECEIVE_BOOT_COMPLETED'):
+    self.assertEqual(manifest.read_text().count(value),1)
    self.assertEqual(plistlib.loads(plist.read_bytes())['CFBundleName'],'raha_life');self.assertEqual(plistlib.loads(plist.read_bytes())['CFBundleIdentifier'],'com.raha.rahaLife')
    self.assertEqual(swift.read_text().count('self.title'),1);self.assertIn('\\u0645',windows.read_text())
    self.assertTrue((root/'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png').is_file())

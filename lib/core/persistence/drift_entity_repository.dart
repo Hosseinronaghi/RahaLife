@@ -274,7 +274,10 @@ class DriftEntityRepository {
         await (db.select(db.entityDocuments)
               ..where((r) => r.entityType.equals(type) & r.id.equals(id)))
             .getSingleOrNull();
-    if (value == null && (current == null || current.deletedAt != null)) {
+    if (id.trim().isEmpty || type.trim().isEmpty) {
+      throw ArgumentError('Stable record identity is required.');
+    }
+    if (value == null && current?.deletedAt != null) {
       return;
     }
     if (type == 'finance_account' &&
@@ -335,7 +338,7 @@ class DriftEntityRepository {
       }
     }
     final encoded = chosen == null
-        ? current!.payloadJson
+        ? current?.payloadJson ?? canonicalJson({'id': id})
         : canonicalJson(chosen);
     if (current != null &&
         current.deletedAt == null &&

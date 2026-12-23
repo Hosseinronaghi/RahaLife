@@ -10,6 +10,7 @@ import '../../features/home/domain/home_entry.dart';
 import '../../features/medication/domain/medication_plan.dart';
 import '../../features/cycle/domain/cycle_log.dart';
 import 'reminder_models.dart';
+import '../persistence/write_status.dart';
 
 class AgendaItem {
   const AgendaItem(
@@ -81,7 +82,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                   home.add(HomeEntry.fromJson(data));
                 }
               } catch (_) {
-                /* Isolate malformed records. */
+                WriteStatus.report('رکورد ناخوانا / Unreadable record (${row.entityType})');
               }
             }
             for (final entry in withPeopleBirthdays(home, people)) {
@@ -234,7 +235,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                   );
                 }
               } catch (_) {
-                /* Other valid records remain visible if one record needs repair. */
+                WriteStatus.report('رکورد ناخوانا / Unreadable record (${row.entityType})');
               }
             }
             cycles.sort((a, b) => a.startDate.compareTo(b.startDate));

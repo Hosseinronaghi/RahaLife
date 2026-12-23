@@ -4,6 +4,18 @@ import 'package:raha_life/features/medication/domain/medication_plan.dart';
 import 'package:raha_life/features/medication/presentation/medication_controller.dart';
 
 void main() {
+  test('invalid clocks, unknown courses and broken end dates never become daily medication', () {
+    final plan = const MedicationPlan(id:'A', name:'A', form:MedicationForm.tablet,
+      dosage:'1', time:'09:00').toJson();
+    for (final row in [
+      {...plan, 'time':'24:00'}, {...plan, 'extraTimes':['10:99']},
+      {...plan, 'courseType':'custom'}, {...plan, 'endDate':'invalid'},
+      {...plan, 'courseType':'fixedDays'}, {...plan, 'everyDays':0},
+    ]) {
+      expect(() => MedicationPlan.fromJson(row), throwsFormatException);
+    }
+  });
+
   test('two daily slots, alternate days, inclusive end and editing preserve identity', () {
     final n = MedicationNotifier(persistenceEnabled: false);
     final start = DateTime(2026, 12, 31);

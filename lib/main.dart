@@ -1,3 +1,8 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'core/app_version.dart';
+import 'core/database/database_provider.dart';
+import 'core/notifications/agenda.dart';
+import 'core/notifications/reminder_coordinator.dart';
 import 'core/security/device_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,4 +33,28 @@ Future<void> main() async {
   }
   await ReminderService.instance.initialize();
   runApp(const ProviderScope(child: RahaLifeApp()));
+}
+
+// Never let an OS job be the first opener of a database after an upgrade.
+@pragma('vm:entry-point')
+Future<void> refillReminders() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final container = ProviderContainer();
+  var ok = false;
+  var opened = false;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(refillVersionKey) != rahaAppVersion) {
+      ok = true;
+      return;
+    }
+    opened = true;
+    final items = await container.read(agendaProvider.future);
+    await ReminderCoordinator().reconcile(items, background: true);
+    ok = true;
+  } finally {
+    container.dispose();
+    if (opened) await appDatabase.close();
+    await refillChannel.invokeMethod<void>('finished', ok);
+  }
 }

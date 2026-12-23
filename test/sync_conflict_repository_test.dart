@@ -11,6 +11,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('a second conflict uses the first decision and rejects a stale tap', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = SyncConflictRepository(database: db, deviceIdentity: () async => 'local');
+    SyncEnvelope change(String name) => SyncEnvelope(
+      entityType:'rich_note', entityId:'note', operation:SyncOperation.upsert,
+      version:1, updatedAtUtc:DateTime.utc(2026), deviceId:name,
+      payload:{'id':'note','title':name});
+    for (final name in ['first','second']) {
+      await db.into(db.syncConflicts).insert(SyncConflictsCompanion.insert(
+        id:name,entityType:'rich_note',entityId:'note',
+        localJson:jsonEncode(change('local').toJson()),
+        remoteJson:jsonEncode(change(name).toJson()), createdAt:DateTime.utc(2026)));
+    }
+    await repo.resolve('first', SyncConflictResolution.useRemote);
+    final pending = (await repo.unresolved()).single;
+    expect(pending.local.payload['title'], 'first');
+    await expectLater(repo.resolve('second', SyncConflictResolution.useRemote,
+      displayedLocal:change('local')), throwsStateError);
+    await repo.resolve('second', SyncConflictResolution.keepLocal, displayedLocal:pending.local);
+    expect(await repo.unresolved(), isEmpty);
+    final row = await db.select(db.entityDocuments).getSingle();
+    expect(jsonDecode(row.payloadJson)['title'], 'first');
+    expect(jsonDecode(row.clockJson), {'local':3, 'first':1, 'second':1});
+  });
   test(
     'keep local creates a newer revision and resolves old queued conflict',
     () async {

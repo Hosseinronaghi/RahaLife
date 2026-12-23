@@ -13,6 +13,16 @@ void main() {
     });
   });
 
+  test('explicit deletion of an unseen ID creates exactly one tombstone', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = DriftEntityRepository(database: db);
+    await repo.delete('rich_note', 'remote-only');
+    await repo.delete('rich_note', 'remote-only');
+    expect((await db.select(db.entityDocuments).getSingle()).deletedAt, isNotNull);
+    expect((await db.select(db.syncChanges).getSingle()).operation, 'delete');
+  });
+
   test('only real record changes create incremental sync deltas', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final repository = DriftEntityRepository(database: db);

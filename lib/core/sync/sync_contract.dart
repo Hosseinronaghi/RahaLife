@@ -27,6 +27,13 @@ class SyncEnvelope {
         json['payload'] is! Map) {
       throw const FormatException('Invalid sync operation or payload');
     }
+    if (json['clock'] != null && json['clock'] is! Map) {
+      throw const FormatException('Invalid sync clock');
+    }
+    final version = json['version'];
+    if (version != null && (version is! int || version < 1)) {
+      throw const FormatException('Invalid revision');
+    }
     if (json['clock'] is Map &&
         (json['clock'] as Map).values.any((v) => v is! int || v < 0)) {
       throw const FormatException('Invalid sync clock');

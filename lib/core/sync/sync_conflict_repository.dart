@@ -65,8 +65,9 @@ class SyncConflictRepository {
 
   Future<void> resolve(
     String conflictId,
-    SyncConflictResolution resolution,
-  ) async {
+    SyncConflictResolution resolution, {
+    SyncEnvelope? displayedLocal,
+  }) async {
     final row = await (db.select(
       db.syncConflicts,
     )..where((item) => item.id.equals(conflictId))).getSingleOrNull();
@@ -80,7 +81,27 @@ class SyncConflictRepository {
     );
     final now = DateTime.now().toUtc();
 
-    await db.transaction(() async {
+    final stale = await db.transaction(() async {
+      final latest = await (db.select(db.syncConflicts)
+        ..where((item) => item.id.equals(conflictId))).getSingleOrNull();
+      if (latest == null || latest.resolvedAt != null) return false;
+      if (latest.localJson != row.localJson || latest.remoteJson != row.remoteJson ||
+          (displayedLocal != null &&
+           canonicalJson(displayedLocal.toJson()) != canonicalJson(local.toJson()))) {
+        return true;
+      }
+      final current = await _current(row.entityType, row.entityId);
+      if (current != null &&
+          (compareClocks(current.effectiveClock, local.effectiveClock) != ClockOrder.equal ||
+           current.operation != local.operation ||
+           canonicalJson(current.payload) != canonicalJson(local.payload))) {
+        // Commit the refreshed preview and require a second, explicit choice.
+        await (db.update(db.syncConflicts)..where((item) =>
+            item.entityId.equals(row.entityId) & item.entityType.equals(row.entityType) &
+            item.resolvedAt.isNull())).write(
+              SyncConflictsCompanion(localJson: Value(jsonEncode(current.toJson()))));
+        return true;
+      }
       // The conflicting queued revision must not be retried forever after the
       // user has made an explicit choice.
       final conflictedVersion = local.version > remote.version
@@ -104,15 +125,7 @@ class SyncConflictRepository {
             .write(const SyncChangesCompanion(uploaded: Value(true)));
       }
 
-      final current = await _current(row.entityType, row.entityId);
-      var resolutionLabel = resolution.name;
-      if (current != null &&
-          compareClocks(current.effectiveClock, local.effectiveClock) ==
-              ClockOrder.after) {
-        throw StateError(
-          'The record changed after this conflict. Reload before resolving.',
-        );
-      }
+      final resolutionLabel = resolution.name;
       final chosen = resolution == SyncConflictResolution.useRemote
           ? remote
           : local;
@@ -158,7 +171,15 @@ class SyncConflictRepository {
           resolution: Value(resolutionLabel),
         ),
       );
+      // Keep every independent remote choice. The next comparison uses the
+      // revision just selected instead of the obsolete local snapshot.
+      await (db.update(db.syncConflicts)..where((item) =>
+          item.entityId.equals(row.entityId) & item.entityType.equals(row.entityType) &
+          item.resolvedAt.isNull())).write(
+            SyncConflictsCompanion(localJson: Value(jsonEncode(resolved.toJson()))));
+      return false;
     });
+    if (stale) throw StateError('Review the refreshed conflict before resolving.');
   }
 
   Future<SyncEnvelope?> _current(String entityType, String entityId) async {

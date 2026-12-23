@@ -86,6 +86,32 @@ class _MedicationScreenState extends ConsumerState<MedicationScreen> {
       ),
       body: Column(
         children: [
+          if (allItems.any((p) => p.active && p.reminder.enabled))
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                ReminderService.instance.lastError,
+                ReminderService.instance.firstUnscheduledDose,
+              ]),
+              builder: (context, _) {
+                final service = ReminderService.instance;
+                final gap = service.firstUnscheduledDose.value;
+                final message = service.lastError.value;
+                if (gap == null && message == null) return const SizedBox.shrink();
+                final fa = locale.languageCode == 'fa';
+                return Semantics(liveRegion: true, child: Container(
+                  width: double.infinity,
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  padding: const EdgeInsets.all(12),
+                  child: Text([
+                    if (message != null)
+                      fa ? 'هشدارها را از «وضعیت یادآوری» بررسی کنید.' : 'Review your reminder status.',
+                    if (gap != null)
+                      fa ? 'پیش از ${compactDualDate(gap, locale)} برنامه را دوباره باز کنید.'
+                         : 'Reopen before ${compactDualDate(gap, locale)} to refill reminders.',
+                  ].join('\n'), style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+                ));
+              },
+            ),
           ModuleBand(
             Area.medication,
             matching.length,

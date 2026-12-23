@@ -17,6 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
+      - name: Record clean Android SDK signer digest before checkout
+        run: |
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -executable | sort -V | tail -1)"
+          cp "$(dirname "$tools")/lib/apksigner.jar" "$RUNNER_TEMP/apksigner.jar"
+          sha256sum "$RUNNER_TEMP/apksigner.jar"
       - uses: actions/checkout@v5
       - name: Validate release manifest
         run: python3 tool/check_source_integrity.py && python3 tool/check_app_version.py
@@ -132,8 +137,8 @@ jobs:
           aapt dump badging "$apk" > ../manifest.txt
           grep "^package: name='com.raha.raha_life' versionCode='$code'" ../manifest.txt
           if apksigner verify "$apk"; then echo "::error::Unexpected signature"; exit 1; fi
-          sha256sum "$apk" > SHA256SUMS.txt
-          cp "$(dirname "$tools")/lib/apksigner.jar" apksigner.jar
+          sha256sum "$apk" | tee SHA256SUMS.txt
+          cp "$RUNNER_TEMP/apksigner.jar" apksigner.jar
           sha256sum apksigner.jar >> SHA256SUMS.txt
       - name: Retain signing input only
         uses: actions/upload-artifact@v4

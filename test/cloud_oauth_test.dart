@@ -200,6 +200,7 @@ void main() {
         });
         return ResponseBody.fromBytes([1, 2, 3], 200);
       });
+      await ProviderCredentialsStore().write(profile.id, fresh());
       final target = DropboxBackupTarget(
         profile: profile,
         credentials: fresh(),
@@ -228,6 +229,7 @@ void main() {
         expect(bytes, [4, 5, 6]);
         return json({});
       });
+      await ProviderCredentialsStore().write(profile.id, fresh());
       final target = DropboxBackupTarget(
         profile: profile,
         credentials: fresh(),
@@ -300,11 +302,25 @@ void main() {
       }
       return ResponseBody.fromBytes([1], 200);
     });
+    await ProviderCredentialsStore().write(profile.id, fresh());
     final target = DropboxBackupTarget(
       profile: profile,
       credentials: fresh(),
       dio: Dio()..httpClientAdapter = adapter,
     );
     await expectLater(target.downloadLatest(), throwsStateError);
+    expect(adapter.calls, hasLength(2));
+  });
+
+  test('removing a Dropbox connection invalidates an already constructed target', () async {
+    final store = ProviderCredentialsStore();
+    final saved = fresh();
+    await store.write(profile.id, saved);
+    final adapter = CloudAdapter((options, bytes) async => json({}));
+    final target = DropboxBackupTarget(profile:profile, credentials:saved, store:store,
+      dio:Dio()..httpClientAdapter = adapter);
+    await store.delete(profile.id);
+    await expectLater(target.downloadLatest(), throwsStateError);
+    expect(adapter.calls, isEmpty);
   });
 }

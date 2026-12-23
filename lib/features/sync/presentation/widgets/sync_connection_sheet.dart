@@ -1,3 +1,4 @@
+import '../../../../core/security/device_gate.dart';
 import 'dart:convert';
 import 'package:cryptography/cryptography.dart' show AesGcm;
 import '../../../../core/sync/private_transport.dart';
@@ -68,6 +69,7 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
   var _pathStyle = true;
   var _allowInsecureHttp = false;
   var _showSecrets = false;
+  var _showKey = false;
 
   bool get _fa => Localizations.localeOf(context).languageCode == 'fa';
   String t(String fa, String en) => _fa ? fa : en;
@@ -85,6 +87,7 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
 
   @override
   void dispose() {
+    if (_showKey || _showSecrets) DeviceGate.protectKey(false);
     for (final controller in <TextEditingController>[
       _name,
       _baseUrl,
@@ -136,7 +139,9 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
   }) {
     return TextFormField(
       controller: controller,
-      obscureText: secret && !_showSecrets,
+      enableSuggestions: !secret,
+      autocorrect: !secret,
+      obscureText: secret && !(controller == _recordKey ? _showKey : _showSecrets),
       keyboardType: keyboardType,
       validator: validator,
       decoration: InputDecoration(labelText: label, hintText: hint),
@@ -433,13 +438,22 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
                       return t('کلید معتبر لازم است', 'Valid key required');
                     }
                   }),
+                SwitchListTile(
+                  value: _showKey,
+                  title: Text(t('نمایش کلید فضای خصوصی', 'Show workspace key')),
+                  onChanged: (v) async {
+                    await DeviceGate.protectKey(v || _showSecrets);
+                    if (mounted) setState(() => _showKey = v);
+                  },
+                ),
                 TextButton(
                   onPressed: () async {
+                    await DeviceGate.protectKey(true);
                     final bytes = await (await AesGcm.with256bits().newSecretKey()).extractBytes();
                     if (!mounted) return;
                     setState(() {
                       _recordKey.text = base64UrlEncode(bytes);
-                      _showSecrets = true;
+                      _showKey = true;
                     });
                   },
                   child: Text(t('ساخت کلید برای فضای جدید', 'Generate key for new space')),
@@ -563,7 +577,10 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
               contentPadding: EdgeInsets.zero,
               title: Text(t('نمایش اطلاعات محرمانه', 'Show secret values')),
               value: _showSecrets,
-              onChanged: (value) => setState(() => _showSecrets = value),
+              onChanged: (value) async {
+                await DeviceGate.protectKey(value || _showKey);
+                if (mounted) setState(() => _showSecrets = value);
+              },
             ),
             const SizedBox(height: 16),
             FilledButton.icon(

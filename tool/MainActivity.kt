@@ -4,6 +4,12 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import android.app.Activity
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobService
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import io.flutter.embedding.engine.dart.DartExecutor
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -71,8 +77,35 @@ class MainActivity : FlutterActivity() {
     private val apps = mapOf("googleDrive" to "com.google.android.apps.docs",
         "dropbox" to "com.dropbox.android", "oneDrive" to "com.microsoft.skydrive")
 
+    private var refill: MethodChannel? = null
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (ReminderRefillJob.ui === refill) ReminderRefillJob.ui = null
+        refill?.setMethodCallHandler(null)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        ReminderRefillJob.running?.finish(false)
+        refill = MethodChannel(engine.dartExecutor.binaryMessenger, "com.raha.life/refill")
+        ReminderRefillJob.ui = refill
+        refill?.setMethodCallHandler { call, result ->
+            if (call.method != "manage") result.notImplemented()
+            else try {
+                val jobs = getSystemService(JOB_SCHEDULER_SERVICE) as JobScheduler
+                val id = 4045001
+                if (call.arguments != true) {
+                    jobs.cancel(id)
+                    result.success(true)
+                } else if (jobs.allPendingJobs.any { it.id == id }) {
+                    result.success(true)
+                } else {
+                    val info = JobInfo.Builder(id, ComponentName(this, ReminderRefillJob::class.java))
+                        .setPeriodic(6L * 60 * 60 * 1000).setPersisted(true).build()
+                    result.success(jobs.schedule(info) == JobScheduler.RESULT_SUCCESS)
+                }
+            } catch (_: Exception) { result.success(false) }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.raha.life/privacy")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -276,5 +309,65 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         worker.shutdown()
         super.onDestroy()
+    }
+}
+
+
+// Only replenishes the notification queue. Exact delivery remains the OS alarm's job.
+class ReminderRefillJob : JobService() {
+    companion object {
+        var ui: MethodChannel? = null
+        var running: ReminderRefillJob? = null
+    }
+    private var engine: FlutterEngine? = null
+    private var params: JobParameters? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val timeout = Runnable { finish(true) }
+
+    override fun onStartJob(job: JobParameters): Boolean {
+        val foreground = ui
+        if (foreground != null) {
+            foreground.invokeMethod("refresh", null)
+            return false
+        }
+        running = this
+        params = job
+        try {
+            val worker = FlutterEngine(applicationContext)
+            engine = worker
+            MethodChannel(worker.dartExecutor.binaryMessenger, "com.raha.life/refill")
+                .setMethodCallHandler { call, result ->
+                    if (call.method == "finished") {
+                        result.success(null)
+                        handler.post { finish(call.arguments != true) }
+                    } else result.notImplemented()
+                }
+            val assets = io.flutter.FlutterInjector.instance().flutterLoader().findAppBundlePath()
+            worker.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(assets, "refillReminders"))
+            handler.postDelayed(timeout, 90000)
+        } catch (_: Exception) {
+            clear()
+            return false
+        }
+        return true
+    }
+
+    fun finish(retry: Boolean) {
+        val job = params ?: return
+        clear()
+        jobFinished(job, retry)
+    }
+
+    private fun clear() {
+        handler.removeCallbacksAndMessages(null)
+        params = null
+        if (running === this) running = null
+        engine?.destroy()
+        engine = null
+    }
+
+    override fun onStopJob(job: JobParameters): Boolean {
+        clear()
+        return true
     }
 }

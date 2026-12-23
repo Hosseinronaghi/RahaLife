@@ -41,7 +41,8 @@ class MedicationPlan {
     ),
   });
 
-  factory MedicationPlan.fromJson(Map<String, Object?> json) => MedicationPlan(
+  factory MedicationPlan.fromJson(Map<String, Object?> json) {
+    final plan = MedicationPlan(
     id: json['id']! as String,
     name: json['name']! as String,
     form: MedicationForm.values.firstWhere(
@@ -78,6 +79,21 @@ class MedicationPlan {
           : null,
     ),
   );
+    if (plan.id.trim().isEmpty || plan.name.trim().isEmpty ||
+        (json['form'] != null && json['form'] != plan.form.name) ||
+        (json['courseType'] != null && json['courseType'] != plan.courseType.name) ||
+        (json['startDate'] != null && plan.startDate == null) ||
+        (json['endDate'] != null && plan.endDate == null) ||
+        (plan.courseType == MedicationCourseType.fixedDate && plan.endDate == null) ||
+        (plan.courseType == MedicationCourseType.fixedDays &&
+            (plan.startDate == null || (plan.courseDays ?? 0) < 1 || plan.courseDays! > 36500)) ||
+        plan.everyDays < 1 || plan.everyDays > 365 ||
+        (plan.unitsPerDose != null && (!plan.unitsPerDose!.isFinite || plan.unitsPerDose! <= 0)) ||
+        [plan.time, ...plan.extraTimes].any((t) => !RegExp(r'^([01]?[0-9]|2[0-3]):[0-5][0-9]$').hasMatch(t))) {
+      throw const FormatException('Invalid medication plan');
+    }
+    return plan;
+  }
 
   final String id;
   final String name;
@@ -89,7 +105,9 @@ class MedicationPlan {
   final List<String> extraTimes;
   final int everyDays;
   final double? unitsPerDose;
-  List<String> get times => {time, ...extraTimes}.toList()..sort();
+  List<String> get times => {
+    for (final t in [time, ...extraTimes]) t.padLeft(5, '0'),
+  }.toList()..sort();
 
   Iterable<DateTime> scheduledTimes(DateTime now, DateTime created) sync* {
     if (!active || courseType == MedicationCourseType.asNeeded) return;

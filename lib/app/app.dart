@@ -36,6 +36,11 @@ class _RahaLifeAppState extends ConsumerState<RahaLifeApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      refillChannel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'refresh') ref.invalidate(agendaProvider);
+      });
+    }
     var checkedAt = DateTime.now();
     _timezoneTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
       final changed = await ReminderService.instance.refreshTimezone();
@@ -82,6 +87,9 @@ class _RahaLifeAppState extends ConsumerState<RahaLifeApp>
     ReminderService.instance.selectedPayload.removeListener(_handleReminderTap);
     _widgetClickSubscription?.cancel();
     _timezoneTimer?.cancel();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      refillChannel.setMethodCallHandler(null);
+    }
     _reminders.dispose();
     super.dispose();
   }

@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import '../app_version.dart';
 import 'dart:collection';
 import 'dart:async';
 import 'dart:convert';
@@ -41,6 +43,9 @@ List<AgendaItem> selectSchedules(List<AgendaItem> due) {
   return [...first, ...later, ...other];
 }
 
+const refillVersionKey = 'reminders.refill.ready';
+const refillChannel = MethodChannel('com.raha.life/refill');
+
 class ReminderCoordinator {
   Timer? _timer;
   Future<void> _tail = Future<void>.value();
@@ -49,18 +54,19 @@ class ReminderCoordinator {
     _timer = Timer(const Duration(milliseconds: 700), () {
       _tail = _tail
           .catchError((Object _) {})
-          .then((_) => _reconcile(items))
+          .then((_) => reconcile(items))
           .catchError((Object e) {
             ReminderService.instance.lastError.value = e.toString();
           });
     });
   }
 
-  Future<void> _reconcile(List<AgendaItem> items) async {
+  Future<void> reconcile(List<AgendaItem> items, {bool background = false}) async {
     if (kIsWeb) return;
     final prefs = await SharedPreferences.getInstance();
     final fa = (prefs.getString('settings.locale') ?? 'fa') == 'fa';
     final service = ReminderService.instance;
+    service.lastError.value = null;
     await service.initialize();
     await service.refreshTimezone();
     final now = DateTime.now();
@@ -72,7 +78,24 @@ class ReminderCoordinator {
             .toList()
           ..sort((a, b) => _fireTime(a).compareTo(_fireTime(b)));
     final ordered = selectSchedules(due);
-    final selected = ordered.take(60);
+    // Android permits a larger rolling window than Darwin platforms.
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    final capacity = android ? 180 : 60;
+    final selected = ordered.take(capacity);
+    if (!background && android) {
+      final needsRefill = due.any((item) => item.recurringKey == null) ||
+          ordered.length > capacity;
+      try {
+        if (needsRefill && !await prefs.setString(refillVersionKey, rahaAppVersion)) {
+          throw StateError('Cannot arm background reminder refresh');
+        }
+        if (await refillChannel.invokeMethod<bool>('manage', needsRefill) != true) {
+          throw StateError('Cannot register background reminder refresh');
+        }
+      } catch (_) {
+        service.lastError.value = 'تمدید پس‌زمینه در دسترس نیست / Background refresh unavailable';
+      }
+    }
     final requests = <String, String>{
       for (final item in selected)
         (item.recurringKey ?? item.key): sha256
@@ -122,9 +145,10 @@ class ReminderCoordinator {
       },
       cancel: service.cancelManaged,
     );
-    final missed = ordered.skip(60).where((e) => e.type == 'medication').toList()
+    final missed = ordered.skip(capacity).where((e) => e.type == 'medication').toList()
       ..sort((a, b) => _fireTime(a).compareTo(_fireTime(b)));
     service.firstUnscheduledDose.value = missed.isEmpty ? null : _fireTime(missed.first);
+    if (background) return;
     try {
       await _updateWidget(prefs, items);
     } catch (error) {

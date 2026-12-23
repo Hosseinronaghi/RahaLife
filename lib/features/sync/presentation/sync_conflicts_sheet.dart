@@ -38,11 +38,18 @@ class _SyncConflictsSheetState extends State<_SyncConflictsSheet> {
   ) async {
     setState(() => _busyId = conflict.id);
     try {
-      await _repository.resolve(conflict.id, resolution);
+      await _repository.resolve(conflict.id, resolution, displayedLocal: conflict.local);
       invalidateSyncedFeatureProviders(widget.parentRef);
       await widget.parentRef
           .read(syncSettingsProvider.notifier)
           .refreshSyncMetrics();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_t(
+          'انتخاب تأیید نشد. نسخه‌های فعلی را دوباره بررسی کنید.',
+          'Choice could not be confirmed. Review the current versions.',
+        ))));
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
