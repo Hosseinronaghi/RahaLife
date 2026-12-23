@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:io';
 import 'dart:math';
 
@@ -6,17 +7,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-const _credential = 'local.database.secret.v1';
-const _request = 'local.database.encrypt.next';
-const _active = 'local.database.encrypted';
-const _storage = FlutterSecureStorage();
+import 'vault_settings.dart';
 
-Future<void> requestEncryption() async {
-  final prefs = await SharedPreferences.getInstance();
-  if (!await prefs.setBool(_request, true)) {
-    throw StateError('Encryption request was not saved');
-  }
-}
+const _credential = 'local.database.secret.v1';
+const _storage = FlutterSecureStorage();
 
 Future<String?> databaseKey(File source) async {
   final prefs = await SharedPreferences.getInstance();
@@ -24,11 +18,11 @@ Future<String?> databaseKey(File source) async {
     throw StateError('Foreground recovery required');
   }
   if (!source.existsSync()) {
-    if (prefs.getBool(_active) == true) throw StateError('Missing encrypted database');
+    if (prefs.getBool(encryptionActive) == true) throw StateError('Missing encrypted database');
     return null;
   }
   if (isPlain(source)) {
-    if (prefs.getBool(_active) == true) throw StateError('Unexpected clear database');
+    if (prefs.getBool(encryptionActive) == true) throw StateError('Unexpected clear database');
     return null;
   }
   final key = await _storage.read(key: _credential);
@@ -89,6 +83,7 @@ void encryptCopy(File source, String key, int maxSchema) {
     throw StateError('Unexpected migration state');
   }
   final db = sqlite3.open(source.path, mode: OpenMode.readWrite);
+  var verified = false;
   late int schema;
   try {
     if (db.select('PRAGMA journal_mode=DELETE').single.values.first != 'delete') {
@@ -111,8 +106,10 @@ void encryptCopy(File source, String key, int maxSchema) {
       copy.close();
     }
     _verify(temp, key, schema);
+    verified = true;
   } finally {
     db.close();
+    if (!verified && temp.existsSync()) temp.deleteSync();
   }
   source.renameSync(rollback.path);
   try {
@@ -145,10 +142,10 @@ Future<String?> prepareVault(File source, int schema) async {
   }
   final existing = await databaseKey(source);
   if (existing != null) {
-    if (prefs.getBool(_active) != true) await prefs.setBool(_active, true);
+    if (prefs.getBool(encryptionActive) != true) await prefs.setBool(encryptionActive, true);
     return existing;
   }
-  if (prefs.getBool(_request) != true) return null;
+  if (prefs.getBool(encryptionRequest) != true) return null;
   if (!source.existsSync() || source.lengthSync() == 0) {
     throw StateError('Expected existing data');
   }
@@ -162,10 +159,11 @@ Future<String?> prepareVault(File source, int schema) async {
     if (await _storage.read(key: _credential) != key) {
       throw StateError('Local key was not persisted');
     }
-    encryptCopy(source, key, schema);
-    await prefs.setBool(_active, true);
+    final savedKey = key;
+    await Isolate.run(() => encryptCopy(source, savedKey, schema));
+    await prefs.setBool(encryptionActive, true);
     return key;
   } finally {
-    await prefs.remove(_request);
+    await prefs.remove(encryptionRequest);
   }
 }

@@ -3,7 +3,7 @@ name: Build Raha Life for Mac and iPhone
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/raha-rust-2', master, 'codex/apple-*']
+    branches: [main, 'review/raha-4058', 'review/raha-rust-2', master, 'codex/apple-*']
 
 permissions:
   contents: read

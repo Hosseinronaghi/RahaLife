@@ -1,3 +1,4 @@
+import 'vault_tile.dart';
 import '../../../core/security/device_gate.dart';
 import 'package:raha_life/core/widgets/action_grid.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
+          VaultTile(fa: settings.locale.languageCode == 'fa'),
           if (DeviceGate.supported)
             ValueListenableBuilder<bool>(
               valueListenable: DeviceGate.enabled,

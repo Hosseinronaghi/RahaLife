@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import uuid
+import xml.etree.ElementTree as ET
 
 
 def command(*args, **kwargs):
@@ -190,6 +191,31 @@ def main():
                               (marker + '-plan',)).fetchone() == (plan,)
     print(f'PASS: Android debug upgrade {old_version} -> {new_version}; original note retained')
 
+
+    # Trigger consent only in this fresh, synthetic emulator sandbox. Force
+    # reminder registration to generate fresh proof on both cold starts.
+    for initial in (True, False):
+        adb('shell', 'am', 'force-stop', new_app)
+        xml = ET.fromstring(preferences())
+        for element in list(xml):
+            if element.get('name', '').endswith(('reminders.refill.ready', 'reminders.lastRefill')):
+                xml.remove(element)
+        if initial:
+            ET.SubElement(xml, 'boolean', name='flutter.local.database.encrypt.next', value='true')
+        adb('shell', '-T', f'run-as {new_app} sh -c "cat > shared_prefs/FlutterSharedPreferences.xml"',
+            input=ET.tostring(xml, encoding='utf-8'))
+        launch(new_app)
+        for _ in range(90):
+            prefs = preferences()
+            if 'reminders.refill.ready' in prefs and 'local.database.encrypted' in prefs:
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError('Encrypted cold start did not finish')
+        data = adb('exec-out', 'run-as', new_app, 'cat', db_path, stdout=subprocess.PIPE)
+        assert len(data) >= 512 and not data.startswith(b'SQLite format 3')
+        assert marker.encode() not in data
+        print('PASS: encrypted Android migration' if initial else 'PASS: encrypted Android reopen')
 
     # Put the disposable emulator app in the background, simulate normal
     # process reclamation (not force-stop), and run the OS job immediately.

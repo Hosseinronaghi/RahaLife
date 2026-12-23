@@ -3,7 +3,7 @@ name: Build Raha Life Extended Platforms
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/raha-rust-2', 'review/v0.10.0-dev.5']
+    branches: [main, 'review/raha-4058', 'review/raha-rust-2', 'review/v0.10.0-dev.5']
 
 permissions:
   contents: read

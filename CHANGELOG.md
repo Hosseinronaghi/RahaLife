@@ -1,4 +1,4 @@
-# 2.0.0+4057 source checkpoints
+# 2.0.0+4058 source checkpoints
 
 Based on v1.0.0+4046. Checkpoint numbers are not public releases.
 
@@ -15,6 +15,7 @@ Based on v1.0.0+4046. Checkpoint numbers are not public releases.
 | 1.9.0+4055 | Runtime probes on desktop and Android emulator |
 | 1.10.0+4056 | Native and fallback suite, boundary cases |
 | 2.0.0+4057 | Zero counters, recovery key retention, chunk ownership and in-place upgrade fixtures |
+| 2.0.0+4058 | Optional SQLite3MultipleCiphers migration at cold startup, streamed archive encryption and encrypted restart checks |
 
 # Raha Life 1.0.0+4046
 

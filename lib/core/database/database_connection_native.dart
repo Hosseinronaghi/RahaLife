@@ -11,7 +11,8 @@ QueryExecutor openRahaDatabaseConnection() => LazyDatabase(() async {
   await directory.create(recursive: true);
   final file = File(p.join(directory.path, 'raha_life.sqlite'));
   final key = await databaseKey(file);
+  if (key == null) return NativeDatabase.createInBackground(file);
   return NativeDatabase.createInBackground(file,
-    setup: key == null ? null : (db) => unlockDatabase(db, key),
+    setup: (db) => unlockDatabase(db, key),
   );
 });

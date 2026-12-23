@@ -1,4 +1,4 @@
-# رها لایف | Raha Life 2.0.0+4057
+# رها لایف | Raha Life 2.0.0+4058
 
 این شاخه روند انتقال از [۱٫۰٫۰](https://github.com/Hosseinronaghi/RahaLife/releases/tag/v1.0.0) به هستهٔ مشترک Rust و رابط Flutter را ثبت می‌کند. شمارهٔ نسخهٔ سورس به‌تنهایی تأیید انتشار پایدار نیست. وضعیت هر ساخت را در [گزارش اجراها](https://github.com/Hosseinronaghi/RahaLife/actions) با شناسهٔ همان کامیت بررسی کنید.
 
@@ -15,7 +15,7 @@ flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$
 flutter test
 ```
 
-Android and Apple builds run tool/build_rust.py before Flutter packaging. Windows and Linux run it afterwards to copy and probe the library inside the bundle. The ABI exchanges integers only. Flutter retains exact monetary amounts, document storage, key access and restore approval. Search normalization leaves text unchanged. The JSON encoder checks the byte budget incrementally. Encryption still uses a complete buffer. This version does not introduce full database encryption.
+Android and Apple builds run tool/build_rust.py before Flutter packaging. Windows and Linux run it afterwards to copy and probe the library inside the bundle. The ABI exchanges integers only. Flutter retains exact monetary amounts, document storage, key access and restore approval. Search normalization leaves text unchanged. The JSON encoder checks the byte budget incrementally. Large archives stream through AES-GCM into the final ciphertext buffer. Database encryption requires consent and a cold restart. Keep an independent backup and recovery key before converting. Previous snapshots and preferences outside SQLite are not converted.
 
 Before publishing, verify the production Android certificate against tool/android_release_cert.sha256, test an in-place update on a backed-up ARM64 device and validate older encrypted archives. Emulator evidence uses a disposable signing identity. Apple development archives require separate signing and provisioning. Validate notifications, offline edits and conflict resolution on each target.
 
