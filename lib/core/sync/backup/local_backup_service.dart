@@ -16,6 +16,22 @@ typedef ChooseGroups = Future<Set<String>?> Function(Set<String> groups);
 typedef HistoryEntry = ({int id, DateTime date, int size});
 typedef ConfirmRestore = Future<bool> Function(RestorePreview preview);
 
+/// Stop encoding at the byte budget without constructing a second JSON string.
+class _ArchiveSink implements Sink<List<int>> {
+  _ArchiveSink(this.limit);
+  final int limit;
+  final bytes = BytesBuilder(copy: false);
+  @override
+  void add(List<int> data) {
+    if (data.length > limit - bytes.length) {
+      throw StateError('Backup exceeds the supported size.');
+    }
+    bytes.add(data);
+  }
+  @override
+  void close() {}
+}
+
 class RestorePlanChanged implements Exception {
   const RestorePlanChanged();
   @override
@@ -263,11 +279,11 @@ class LocalBackupService {
       'entities': entities,
       'database': databaseBytes == null ? null : base64Encode(databaseBytes),
     };
-    final encoded = JsonUtf8Encoder().convert(payload);
-    final clearBytes = encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
-    if (clearBytes.length > maxBackupBytes - 1024) {
-      throw StateError('Backup exceeds the supported size.');
-    }
+    final sink = _ArchiveSink(maxBackupBytes - 1024);
+    JsonUtf8Encoder(bufferSize: 65536).startChunkedConversion(sink)
+      ..add(payload)
+      ..close();
+    final clearBytes = sink.bytes.takeBytes();
     final encrypted = await _crypto.encrypt(clearBytes);
     return RahaBackupPackage(
       bytes: encrypted,

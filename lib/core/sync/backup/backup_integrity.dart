@@ -1,3 +1,4 @@
+import '../../native/core.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../../persistence/attachments.dart';
@@ -115,7 +116,9 @@ void verifyFiles(List rows) {
             part['id'] != '$id:$i') {
           fail();
         }
-        add(part['bytes'], i == count - 1 ? size - i * step : step);
+        final length = evaluate(6, i * step, step, 0, size) ??
+            (size - i * step).clamp(0, step);
+        add(part['bytes'], length);
       }
     }
     sink.close();

@@ -1,3 +1,4 @@
+import '../native/core.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -119,7 +120,12 @@ class AttachmentStore {
           throw StateError('Attachment incomplete. Synchronize and retry.');
         }
         final bytes = base64Decode(encoded);
-        if (bytes.length > chunkBytes) throw StateError('Invalid chunk size.');
+        final offset = i * chunkBytes;
+        final requiredLength = evaluate(6, offset, chunkBytes, 0, expected) ??
+            (expected - offset).clamp(0, chunkBytes);
+        if (bytes.length != requiredLength) {
+          throw StateError('Invalid chunk size.');
+        }
         builder.add(bytes);
       }
     }
