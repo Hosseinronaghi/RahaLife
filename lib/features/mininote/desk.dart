@@ -114,7 +114,7 @@ class _DeskState extends ConsumerState<DeskScreen> {
         constraints: const BoxConstraints(maxWidth: 800),
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 80), children: [
           Card(
-            color: scheme.primaryContainer,
+            color: scheme.surfaceContainerLow,
             child: Padding(padding: const EdgeInsets.all(16), child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -125,7 +125,7 @@ class _DeskState extends ConsumerState<DeskScreen> {
                 ),
                 const SizedBox(height: 8),
                 TextField(
-                  controller: text, minLines: 2, maxLines: 7, readOnly: locked,
+                  controller: text, minLines: 3, maxLines: 7, readOnly: locked,
                   decoration: InputDecoration(filled: true, fillColor: scheme.surface,
                     hintText: kind == 'list'
                         ? t('خط اول نام پروژه، هر خط بعدی یک مرحله', 'Project title, then one stage per line')

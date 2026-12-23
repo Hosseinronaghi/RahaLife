@@ -436,7 +436,8 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
                 TextButton(
                   onPressed: () async {
                     final bytes = await (await AesGcm.with256bits().newSecretKey()).extractBytes();
-                    if (mounted) setState(() {
+                    if (!mounted) return;
+                    setState(() {
                       _recordKey.text = base64UrlEncode(bytes);
                       _showSecrets = true;
                     });

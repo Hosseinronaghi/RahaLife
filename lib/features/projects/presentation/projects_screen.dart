@@ -17,19 +17,40 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  String query = '';
+  bool searching = false;
   bool filtered = false;
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final allItems = ref.watch(projectsProvider);
+    final allItems = ref.watch(projectsProvider).where((p) =>
+      query.isEmpty || p.title.toLowerCase().contains(query) ||
+      (p.description ?? '').toLowerCase().contains(query)).toList();
     final matching = allItems
         .where((item) => item.status == ProjectStatus.active)
         .toList(growable: false);
     final projects = filtered ? matching : allItems;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.projects)),
+      appBar: AppBar(title: Text(l10n.projects), actions: [
+          IconButton(
+            tooltip: Localizations.localeOf(context).languageCode == 'fa' ? 'جست‌وجو' : 'Search',
+            icon: Icon(searching ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: () => setState(() {
+              searching = !searching;
+              query = '';
+            }),
+          ), ]),
       body: Column(
         children: [
+          if (searching)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                autofocus: true, textInputAction: TextInputAction.search,
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+                  hintText: Localizations.localeOf(context).languageCode == 'fa'
+                    ? 'جست‌وجو در این بخش' : 'Search this section'),
+                onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+              )),
           ModuleBand(
             Area.projects,
             matching.length,
@@ -39,7 +60,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             action: () => setState(() => filtered = !filtered),
           ),
           Expanded(
-            child: filtered && matching.isEmpty
+            child: query.isNotEmpty && allItems.isEmpty
+                ? Center(child: Text(Localizations.localeOf(context).languageCode == 'fa' ? 'نتیجه‌ای پیدا نشد' : 'No matches'))
+                : filtered && matching.isEmpty
                 ? Center(
                     child: TextButton(
                       onPressed: () => setState(() => filtered = false),

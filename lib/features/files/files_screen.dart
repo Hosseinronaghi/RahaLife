@@ -146,6 +146,7 @@ class _FilesState extends State<FilesScreen> {
       title: Text(t('فایل‌ها و صداها', 'Files and recordings')),
       actions: [
         IconButton(
+          tooltip: t('تازه‌سازی', 'Refresh'),
           onPressed: busy ? null : refresh,
           icon: const Icon(Icons.refresh),
         ),
@@ -153,9 +154,12 @@ class _FilesState extends State<FilesScreen> {
     ),
     body: loading
         ? const Center(child: CircularProgressIndicator())
-        : ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
+        : ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+            itemCount: items.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Column(children: [
               ButtonRows(children: [
                   FilledButton.icon(
                     onPressed: busy ? null : () => add(),
@@ -176,8 +180,10 @@ class _FilesState extends State<FilesScreen> {
                   padding: const EdgeInsets.all(24),
                   child: Text(t('هنوز فایلی اضافه نشده است.', 'No files yet.')),
                 ),
-              for (final item in items)
-                Card(
+                ]);
+              }
+              final item = items[index - 1];
+              return Padding(padding: const EdgeInsets.only(top: 10), child: Card(
                   child: ListTile(
                     leading: const Icon(Icons.attach_file),
                     title: Text(item['name']?.toString() ?? ''),
@@ -192,12 +198,13 @@ class _FilesState extends State<FilesScreen> {
                     trailing: widget.entityId == null
                         ? null
                         : IconButton(
+                            tooltip: t('جدا کردن پیوست', 'Unlink attachment'),
                             onPressed: busy ? null : () => unlink(item),
                             icon: const Icon(Icons.link_off),
                           ),
                   ),
-                ),
-            ],
+                ));
+            },
           ),
   );
 }

@@ -16,6 +16,8 @@ class NotesScreen extends ConsumerStatefulWidget {
 }
 
 class _NotesScreenState extends ConsumerState<NotesScreen> {
+  String query = '';
+  bool searching = false;
   bool filtered = false;
   bool archived = false;
   @override
@@ -23,7 +25,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     final l10n = AppLocalizations.of(context);
     final allItems = ref
         .watch(notesProvider)
-        .where((item) => item.archived == archived)
+        .where((item) => item.archived == archived &&
+            (query.isEmpty || item.title.toLowerCase().contains(query) ||
+              item.plainText.toLowerCase().contains(query)))
         .toList();
     final projects = {
       for (final project in ref.watch(projectsProvider)) project.id: project,
@@ -41,6 +45,14 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             : l10n.professionalNotes),
         actions: [
           IconButton(
+            tooltip: Localizations.localeOf(context).languageCode == 'fa' ? 'جست‌وجو' : 'Search',
+            icon: Icon(searching ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: () => setState(() {
+              searching = !searching;
+              query = '';
+            }),
+          ),
+          IconButton(
             tooltip: archived
                 ? l10n.professionalNotes
                 : (locale.languageCode == 'fa' ? 'بایگانی' : 'Archive'),
@@ -54,6 +66,15 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
       ),
       body: Column(
         children: [
+          if (searching)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                autofocus: true, textInputAction: TextInputAction.search,
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+                  hintText: Localizations.localeOf(context).languageCode == 'fa'
+                    ? 'جست‌وجو در این بخش' : 'Search this section'),
+                onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+              )),
           ModuleBand(
             Area.notes,
             matching.length,
@@ -63,7 +84,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             action: () => setState(() => filtered = !filtered),
           ),
           Expanded(
-            child: archived && allItems.isEmpty
+            child: query.isNotEmpty && allItems.isEmpty
+                ? Center(child: Text(locale.languageCode == 'fa' ? 'نتیجه‌ای پیدا نشد' : 'No matches'))
+                : archived && allItems.isEmpty
                 ? Center(child: Text(locale.languageCode == 'fa'
                     ? 'بایگانی خالی است' : 'Archive is empty'))
                 : filtered && matching.isEmpty
