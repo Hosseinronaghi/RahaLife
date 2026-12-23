@@ -1,3 +1,4 @@
+import '../../../core/widgets/space_grid.dart';
 import '../../calendar/domain/calendar_system.dart';
 import '../../../core/widgets/action_grid.dart';
 import '../../home/presentation/entry_details_sheet.dart';
@@ -238,7 +239,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
       syncSettingsProvider.select(
         (state) => (
           conflicts: state.conflicts,
-          quarantinedChanges: state.quarantinedChanges,
+          quarantinedChanges: state.quarantinedChanges + state.rejectedRows,
           pendingChanges: state.canAutoSync && state.autoSync
               ? state.pendingChanges
               : 0,
@@ -443,10 +444,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
         ],
       ),
       const SizedBox(height: 12),
-      ActionGrid([
-        for (final m in modules)
-          actionItem(appModuleLabel(l10n, m), appModuleIcon(m), () => c.push(appModuleRoute(m))),
-      ], columns: 4),
+      SpaceGrid(modules: modules, open: (module) => c.push(appModuleRoute(module))),
       const SizedBox(height: 20),
       Text(tr(c, 'دسترسی سریع', 'Shortcuts'), style: Theme.of(c).textTheme.titleMedium),
       const SizedBox(height: 12),

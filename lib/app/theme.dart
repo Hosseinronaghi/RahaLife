@@ -30,10 +30,15 @@ ThemeData _buildTheme({
   final colorScheme = ColorScheme.fromSeed(
     seedColor: seedColor,
     brightness: brightness,
-    surface: Color.alphaBlend(
-      seedColor.withValues(alpha: isDark ? .065 : .036),
-      isDark ? const Color(0xFF161718) : const Color(0xFFFBFBFC),
-    ),
+    surface: isDark ? const Color(0xff171717) : const Color(0xfffafafa),
+  ).copyWith(
+    surfaceContainerLowest: isDark ? const Color(0xff1e1e1e) : Colors.white,
+    surfaceContainerLow: isDark ? const Color(0xff232323) : Colors.white,
+    surfaceContainer: isDark ? const Color(0xff2e2e2e) : const Color(0xfff2f2f2),
+    surfaceContainerHigh: isDark ? const Color(0xff343434) : const Color(0xffeeeeee),
+    onSurface: isDark ? const Color(0xfff2f2f2) : const Color(0xff191919),
+    onSurfaceVariant: isDark ? const Color(0xffb6b6b6) : const Color(0xff626262),
+    outlineVariant: isDark ? const Color(0xff393939) : const Color(0xffe6e6e6),
   );
   final base = ThemeData(
     useMaterial3: true,

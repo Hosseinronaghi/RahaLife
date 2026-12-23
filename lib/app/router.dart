@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../features/mininote/desk.dart';
 import '../features/entertainment/entertainment_screen.dart';
 import '../features/files/files_screen.dart';
@@ -50,6 +51,15 @@ import 'shell/responsive_shell.dart';
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/today',
+    errorBuilder: (context, state) {
+      final fa = Localizations.localeOf(context).languageCode == 'fa';
+      return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(fa ? 'صفحه پیدا نشد' : 'Page not found'),
+        const SizedBox(height: 16),
+        FilledButton.icon(onPressed: () => context.go('/today'), icon: const Icon(Icons.home_outlined),
+          label: Text(fa ? 'برگشت به امروز' : 'Back to Today')),
+      ])));
+    },
     routes: [
       ShellRoute(
         builder: (context, state, child) => ResponsiveShell(child: child),

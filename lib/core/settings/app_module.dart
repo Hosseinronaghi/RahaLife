@@ -71,7 +71,7 @@ String appModuleRoute(AppModule module) => switch (module) {
   AppModule.notes => '/notes',
   AppModule.habits => '/module/habit',
   AppModule.finance => '/finance',
-  AppModule.messages => '/connections',
+  AppModule.messages => '/messages',
   AppModule.files => '/files',
   AppModule.entertainment => '/entertainment',
 };
