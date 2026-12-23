@@ -1,3 +1,4 @@
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:convert';
 
 import 'package:drift/drift.dart';

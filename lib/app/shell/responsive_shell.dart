@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/settings/app_settings.dart';
 import 'package:go_router/go_router.dart';
@@ -56,9 +57,18 @@ class ResponsiveShell extends ConsumerWidget {
 
     void select(int value) => context.go(_paths[value]);
 
-    return LayoutBuilder(
+    return CallbackShortcuts(
+      bindings: {
+        for (final meta in [true, false])
+          SingleActivator(LogicalKeyboardKey.keyK, control: !meta, meta: meta): () {
+            if (GoRouterState.of(context).uri.path != '/search') {
+              context.push('/search');
+            }
+          },
+      },
+      child: Focus(autofocus: true, child: LayoutBuilder(
       builder: (context, constraints) {
-        final desktop = constraints.maxWidth >= 920;
+        final desktop = constraints.maxWidth >= 760 && constraints.maxHeight >= 540;
         if (!desktop) {
           return Scaffold(
             extendBody: false,
@@ -147,6 +157,7 @@ class ResponsiveShell extends ConsumerWidget {
           ),
         );
       },
+    )),
     );
   }
 }

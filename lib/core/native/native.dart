@@ -2,9 +2,9 @@ import 'dart:ffi';
 import 'dart:io';
 
 typedef _Native = Int32 Function(Int32, Int32, Int32, Int32, Int32);
-typedef _Call = int Function(int, int, int, int, int);
+typedef NativeCall = int Function(int, int, int, int, int);
 
-_Call? bind() {
+NativeCall? bind() {
   try {
     final folder = File(Platform.resolvedExecutable).parent.path;
     const testPath = String.fromEnvironment('RAHA_CORE_TEST_PATH');
@@ -13,7 +13,7 @@ _Call? bind() {
         : Platform.isAndroid ? DynamicLibrary.open('libraha_core.so')
         : Platform.isWindows ? DynamicLibrary.open('$folder/raha_core.dll')
         : DynamicLibrary.open('$folder/lib/libraha_core.so');
-    final call = library.lookupFunction<_Native, _Call>('raha_eval', isLeaf: true);
+    final call = library.lookupFunction<_Native, NativeCall>('raha_eval', isLeaf: true);
     if (call(0,0,0,0,0) == 110) return call;
   } on ArgumentError {
     // Older bundles and host-side widget tests retain the Dart implementation.
