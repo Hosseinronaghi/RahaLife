@@ -1,3 +1,4 @@
+import 'authorized_request.dart';
 import 'android_folder.dart';
 import 'dart:typed_data';
 
@@ -143,15 +144,17 @@ class GoogleDriveBackupTarget implements BackupTarget {
       throw StateError('google_drive_untrusted_destination');
     }
     try {
-      return await _dio.requestUri<T>(
-        uri, data: data,
+      return await authorizedRequest(profileId: profile.id, store: _store, token: _token, clearNative: () => _nativeToken = null,
+        send: (bearer) => _dio.requestUri<T>(
+        uri, data: data is Uint8List ? Stream.value(data) : data,
         options: Options(
           method: method,
-          headers: {...headers, 'Authorization': 'Bearer ${await _token()}'},
+          headers: {...headers, 'Authorization': 'Bearer $bearer'},
           followRedirects: false,
           responseType: responseType,
           validateStatus: (code) => code == 200 || code == 201,
         ),
+        )
       );
     } catch (_) {
       throw StateError('google_drive_request_failed');
@@ -204,7 +207,7 @@ class GoogleDriveBackupTarget implements BackupTarget {
     }
     final done = await _request<Map<String, dynamic>>(
       'PUT', uri,
-      data: Stream.value(object.bytes),
+      data: object.bytes,
       headers: {
         'Content-Type': 'application/octet-stream',
         'Content-Length': size,

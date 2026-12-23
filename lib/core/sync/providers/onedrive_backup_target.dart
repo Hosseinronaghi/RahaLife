@@ -1,3 +1,4 @@
+import 'authorized_request.dart';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -108,19 +109,21 @@ class OneDriveBackupTarget implements BackupTarget {
   }) async {
     if (!_graphUrl(uri)) throw StateError('onedrive_untrusted_graph_url');
     try {
-      final response = await _dio.requestUri<Map<String, dynamic>>(
+      final response = await authorizedRequest(profileId: profile.id, store: _store, token: _token,
+        send: (bearer) => _dio.requestUri<Map<String, dynamic>>(
         uri,
         data: upload == null ? null : Stream.value(upload),
         options: Options(
           method: upload == null ? 'GET' : 'PUT',
           followRedirects: false,
           headers: {
-            'Authorization': 'Bearer ${await _token()}',
+            'Authorization': 'Bearer $bearer',
             if (upload != null) 'Content-Length': upload.length,
           },
           contentType: upload == null ? null : 'application/octet-stream',
           validateStatus: (code) => code == 200 || code == 201,
         ),
+        )
       );
       return response.data!;
     } catch (_) {

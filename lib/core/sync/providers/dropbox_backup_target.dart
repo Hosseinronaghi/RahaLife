@@ -1,3 +1,4 @@
+import 'authorized_request.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -59,7 +60,8 @@ class DropboxBackupTarget implements BackupTarget {
   Future<String> _loadToken() async {
     // Always reload: another target may have rotated the refresh token.
     final saved = await _store.read(profile.id);
-    final values = saved.isEmpty ? credentials : saved;
+    final values = profile.id == 'oauth-validation' ? credentials : saved;
+    if (values.isEmpty) throw StateError('dropbox_reconnect_required');
     final expires = DateTime.tryParse(values['expiresAt'] ?? '');
     final access = values['accessToken'] ?? '';
     if (access.isNotEmpty &&
@@ -76,25 +78,26 @@ class DropboxBackupTarget implements BackupTarget {
     }
     final result = await _oauth.refresh(refreshToken: refresh, appId: client);
     // Do not resurrect an account removed while the refresh request was running.
-    final latest = await _store.read(profile.id);
-    if (saved.isNotEmpty && jsonEncode(latest) != jsonEncode(saved)) {
+    if (profile.id == 'oauth-validation' || !await _store.replaceIfUnchanged(profile.id,
+        expected: saved, replacement: {...values, ...result})) {
       throw StateError('dropbox_credentials_changed');
     }
-    await _store.write(profile.id, {...values, ...result});
     return result['accessToken']!;
   }
 
   Future<Map<String, dynamic>> _rpc(String route, Object? body) async {
     try {
-      final result = await _dio.post<Map<String, dynamic>>(
+      final result = await authorizedRequest(profileId: profile.id, store: _store, token: _token,
+        send: (bearer) => _dio.post<Map<String, dynamic>>(
         'https://api.dropboxapi.com/2/$route',
         data: body == null ? 'null' : jsonEncode(body),
         options: Options(
           followRedirects: false,
           contentType: Headers.jsonContentType,
-          headers: {'Authorization': 'Bearer ${await _token()}'},
+          headers: {'Authorization': 'Bearer $bearer'},
           validateStatus: (s) => s == 200,
         ),
+        )
       );
       return result.data!;
     } catch (_) {
@@ -132,14 +135,15 @@ class DropboxBackupTarget implements BackupTarget {
     final name =
         'raha-${object.createdAtUtc.toUtc().millisecondsSinceEpoch}-${const Uuid().v4()}.rahabackup';
     try {
-      await _dio.post<Object?>(
+      await authorizedRequest(profileId: profile.id, store: _store, token: _token,
+        send: (bearer) => _dio.post<Object?>(
         'https://content.dropboxapi.com/2/files/upload',
         data: Stream.value(object.bytes),
         options: Options(
           followRedirects: false,
           contentType: 'application/octet-stream',
           headers: {
-            'Authorization': 'Bearer ${await _token()}',
+            'Authorization': 'Bearer $bearer',
             'Content-Length': object.bytes.length,
             'Dropbox-API-Arg': jsonEncode({
               'path': '/$name',
@@ -151,6 +155,7 @@ class DropboxBackupTarget implements BackupTarget {
           },
           validateStatus: (s) => s == 200,
         ),
+        )
       );
     } catch (_) {
       throw StateError('dropbox_upload_failed');
@@ -193,13 +198,14 @@ class DropboxBackupTarget implements BackupTarget {
       throw StateError('dropbox_backup_size_limit');
     }
     try {
-      final response = await _dio.post<ResponseBody>(
+      final response = await authorizedRequest(profileId: profile.id, store: _store, token: _token,
+        send: (bearer) => _dio.post<ResponseBody>(
         'https://content.dropboxapi.com/2/files/download',
         options: Options(
           followRedirects: false,
           responseType: ResponseType.stream,
           headers: {
-            'Authorization': 'Bearer ${await _token()}',
+            'Authorization': 'Bearer $bearer',
             'Dropbox-API-Arg': jsonEncode({
               'path': latest['id'],
               'rev': latest['rev'],
@@ -207,6 +213,7 @@ class DropboxBackupTarget implements BackupTarget {
           },
           validateStatus: (s) => s == 200,
         ),
+        )
       );
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response.data!.stream) {
