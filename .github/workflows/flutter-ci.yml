@@ -52,6 +52,7 @@ jobs:
       - name: Install SQLite runtime for native tests
         if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - run: flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so"
       - run: flutter test
         if: ${{ !cancelled() }}
 
