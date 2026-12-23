@@ -27,5 +27,5 @@ ClockOrder compareClocks(Map<String, int> a, Map<String, int> b) {
 
 Map<String, int> joinClocks(Map<String, int> a, Map<String, int> b) => {
   for (final key in {...a.keys, ...b.keys})
-    key: (a[key] ?? 0) > (b[key] ?? 0) ? a[key]! : b[key]!,
+    key: (a[key] ?? 0) > (b[key] ?? 0) ? a[key]! : (b[key] ?? 0),
 };

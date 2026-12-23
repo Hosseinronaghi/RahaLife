@@ -1,8 +1,23 @@
-# رها لایف | Raha Life 1.0.0+4046
+# رها لایف | Raha Life 2.0.0+4057
 
-نسخهٔ اندروید ARM64 بر پایهٔ کد منتشرشدهٔ 0.12.1+4032 ساخته می‌شود. [راهنمای ارتقا، حریم خصوصی و محدودیت‌ها](docs/ANDROID_100_FA.md) و [تاریخچهٔ تغییرات](CHANGELOG.md) وضعیت این شاخه را توضیح می‌دهند.
+این شاخه روند انتقال از [۱٫۰٫۰](https://github.com/Hosseinronaghi/RahaLife/releases/tag/v1.0.0) به هستهٔ مشترک Rust و رابط Flutter را ثبت می‌کند. شمارهٔ نسخهٔ سورس به‌تنهایی تأیید انتشار پایدار نیست. وضعیت هر ساخت را در [گزارش اجراها](https://github.com/Hosseinronaghi/RahaLife/actions) با شناسهٔ همان کامیت بررسی کنید.
 
-This branch targets Android ARM64. Builds use Flutter 3.47.0, the committed dependency lockfile and the Android platform configuration in `tool/`. See [the build workflow](.github/workflows/android-offline-signing.yml) and [the upgrade check](.github/workflows/android-upgrade-preview.yml). Production signing takes place outside the build runner. An unsigned CI artifact cannot be installed. Verify the signed package against `tool/android_release_cert.sha256`.
+شناسهٔ اندروید، گواهی عمومی، مسیر داده، نسخهٔ طرح پایگاه و قالب پشتیبان تغییر نکرده‌اند. هرگز برای رفع مشکل امضا برنامه را حذف نکنید. پیش از ارتقا یک نسخهٔ پشتیبان مستقل و کلید بازیابی را جداگانه نگه دارید. پیش‌نمایش بازیابی اطلاعات را تغییر نمی‌دهد. بازیابی نیازمند تأیید است.
+
+## Native checks
+
+Use the pinned Flutter SDK below. Run these checks after code generation on Linux.
+
+```bash
+cargo test --locked --offline --manifest-path native/Cargo.toml
+cargo build --release --locked --offline --manifest-path native/Cargo.toml
+flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so"
+flutter test
+```
+
+Android and Apple builds run tool/build_rust.py before Flutter packaging. Windows and Linux run it afterwards to copy and probe the library inside the bundle. The ABI exchanges integers only. Flutter retains exact monetary amounts, document storage, key access and restore approval. Search normalization leaves text unchanged. The JSON encoder checks the byte budget incrementally. Encryption still uses a complete buffer. This version does not introduce full database encryption.
+
+Before publishing, verify the production Android certificate against tool/android_release_cert.sha256, test an in-place update on a backed-up ARM64 device and validate older encrypted archives. Emulator evidence uses a disposable signing identity. Apple development archives require separate signing and provisioning. Validate notifications, offline edits and conflict resolution on each target.
 
 ## Run
 

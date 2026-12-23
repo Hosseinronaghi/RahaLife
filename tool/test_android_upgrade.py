@@ -1,5 +1,7 @@
 """Verify an in-place update on a disposable emulator using only synthetic data."""
 from contextlib import closing
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -130,6 +132,20 @@ def main():
                        "(id,entity_type,payload_json,version,device_id,created_at,updated_at) "
                        "VALUES (?, 'medication_plan', ?, 1, 'upgrade-fixture', 1704067200, 1704067200)",
                        (marker + '-plan', plan))
+            raw = bytes(range(256)) * 150
+            blob = hashlib.sha256(raw).hexdigest()
+            parts = [raw[:32768], raw[32768:]]
+            documents = [('attachment_blob', {'id': blob, 'size': len(raw),
+                          'name': 'پیوست.bin', 'chunks': len(parts)})]
+            for index, data in enumerate(parts):
+                documents.append(('attachment_chunk', {
+                    'id': f'{blob}:{index}', 'attachmentId': blob, 'index': index,
+                    'bytes': base64.b64encode(data).decode('ascii')}))
+            for kind, record in documents:
+                db.execute("INSERT INTO entity_documents "
+                           "(id,entity_type,payload_json,version,device_id,created_at,updated_at) "
+                           "VALUES (?, ?, ?, 1, 'upgrade-fixture', 1704067200, 1704067200)",
+                           (record['id'], kind, json.dumps(record)))
         # Write the synthetic fixture into the stopped app sandbox. No external
         # device or user database is read or written.
         adb('shell', 'run-as', old_app, 'rm', '-f', db_path + '-wal', db_path + '-shm')
@@ -156,6 +172,12 @@ def main():
         snapshot(new_app, db_path, new_db, stop=False)
         with sqlite3.connect(new_db) as db:
             assert db.execute('PRAGMA quick_check').fetchone() == ('ok',)
+            for kind, record in documents:
+                row = db.execute("SELECT payload_json FROM entity_documents "
+                                 "WHERE id=? AND entity_type=? AND deleted_at IS NULL",
+                                 (record['id'], kind)).fetchone()
+                assert row and json.loads(row[0]) == record, 'Attachment changed during upgrade'
+            print('PASS: multi-part attachment retained')
             restored = db.execute(
                 "SELECT payload_json FROM entity_documents WHERE entity_type='rich_note' AND id=?",
                 (marker,),

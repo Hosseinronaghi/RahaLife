@@ -116,7 +116,9 @@ class AttachmentStore {
           '${item['id']}:$i',
         );
         final encoded = chunk?['bytes'];
-        if (encoded is! String || encoded.length > chunkBytes * 2) {
+        if (chunk == null || chunk['id'] != '${item['id']}:$i' ||
+            chunk['attachmentId'] != item['id'] || chunk['index'] != i ||
+            encoded is! String || encoded.length > chunkBytes * 2) {
           throw StateError('Attachment incomplete. Synchronize and retry.');
         }
         final bytes = base64Decode(encoded);

@@ -1,3 +1,21 @@
+# 2.0.0+4057 source checkpoints
+
+Based on v1.0.0+4046. Checkpoint numbers are not public releases.
+
+| Version | Change |
+| --- | --- |
+| 1.1.0+4047 | Shared Rust kernel and calendar bounds, Dart fallback, five build targets |
+| 1.2.0+4048 | Bound JSON encoding and check attachment ranges |
+| 1.3.0+4049 | Pre-migration integrity and key persistence checks |
+| 1.4.0+4050 | Compare causal clocks, retain Dart for wide counters |
+| 1.5.0+4051 | Persian and Arabic search variants in notes and projects |
+| 1.6.0+4052 | Posting classification with exact Dart totals |
+| 1.7.0+4053 | Medication intervals and habit windows |
+| 1.8.0+4054 | Tablet and desktop navigation, Ctrl/Cmd K |
+| 1.9.0+4055 | Runtime probes on desktop and Android emulator |
+| 1.10.0+4056 | Native and fallback suite, boundary cases |
+| 2.0.0+4057 | Zero counters, recovery key retention, chunk ownership and in-place upgrade fixtures |
+
 # Raha Life 1.0.0+4046
 
 This Android delivery starts from v0.12.1+4032. Each build number below identifies a source checkpoint. Intermediate builds were not published for installation.

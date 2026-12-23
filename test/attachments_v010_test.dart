@@ -47,6 +47,18 @@ void main() {
       expect(await other.read(item['path'] as String), bytes);
     },
   );
+  test('valid bytes with a different parent are rejected without deletion', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = DriftEntityRepository(database: db);
+    final store = AttachmentStore(repository: repo);
+    final file = await store.put(Uint8List.fromList([7, 9]), 'note.bin');
+    final id = '${file['id']}:0';
+    final chunk = await repo.loadOne('attachment_chunk', id);
+    await repo.upsert('attachment_chunk', {...chunk!, 'attachmentId': 'wrong'});
+    await expectLater(store.read(file['path'] as String), throwsStateError);
+    expect(await repo.loadOne('attachment_chunk', id), isNotNull);
+  });
   test('corrupted chunk fails integrity validation', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);

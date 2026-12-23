@@ -32,10 +32,13 @@ class SyncCryptoService {
 
   Future<SecretKey> _getOrCreateMasterKey() async {
     final existing = await _storage.read(key: _masterKeyStorageKey);
-    if (existing != null && existing.isNotEmpty) {
+    if (existing != null) {
       final bytes = base64Url.decode(existing);
       if (bytes.length != 32) throw const FormatException('Invalid stored key');
       return SecretKey(bytes);
+    }
+    if ((await _recoveryKeys()).isNotEmpty) {
+      throw StateError('Select a recovery key before creating new backups.');
     }
     final key = await _cipher.newSecretKey();
     final bytes = await key.extractBytes();
@@ -73,15 +76,19 @@ class SyncCryptoService {
     if (active == key) return;
     if (active == null || active.isEmpty) {
       await _storage.write(key: _masterKeyStorageKey, value: key);
+      if (await _storage.read(key: _masterKeyStorageKey) != key) {
+        throw StateError('Recovery key import was not saved');
+      }
       return;
     }
     final keys = await _recoveryKeys();
     if (keys.contains(key)) return;
     if (keys.length >= 12) throw StateError('Recovery key storage is full.');
-    await _storage.write(
-      key: _recoveryKeysStorageKey,
-      value: jsonEncode([...keys, key]),
-    );
+    final updated = jsonEncode([...keys, key]);
+    await _storage.write(key: _recoveryKeysStorageKey, value: updated);
+    if (await _storage.read(key: _recoveryKeysStorageKey) != updated) {
+      throw StateError('Recovery key import was not saved');
+    }
   });
 
   String _keyId(List<int> bytes) => hashes.sha256.convert(bytes).toString();

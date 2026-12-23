@@ -84,6 +84,10 @@ jobs:
               flutter pub get
               flutter gen-l10n
               dart run build_runner build --delete-conflicting-outputs
+              if [[ "$project" == baseline ]]; then
+                cp ../candidate/test/previous_archive_test.dart test/
+              fi
+              RAHA_FIXTURE_PHASE="$project" flutter test test/previous_archive_test.dart
               build_code=()
               # The previously distributed x86_64 APK had the highest ABI code.
               if [[ "$project" == baseline && "${{ matrix.baseline }}" == d6c7838* ]]; then build_code=(--build-number=4021); fi

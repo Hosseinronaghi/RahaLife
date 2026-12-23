@@ -12,6 +12,14 @@ import 'package:raha_life/core/sync/causal_clock.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({'sync.device.v1': 'A'}));
+  test('zero and wide legacy counters survive merging either way', () {
+    final left = {'phone': 0, 'desktop': 0x80000008};
+    final right = {'tablet': 0, 'desktop': 2};
+    final expected = {'phone': 0, 'desktop': 0x80000008, 'tablet': 0};
+    expect(joinClocks(left, right), expected);
+    expect(joinClocks(right, left), expected);
+    expect(compareClocks(left, right), ClockOrder.after);
+  });
   test('different edit counts do not imply causality', () {
     expect(compareClocks({'A': 2}, {'B': 3}), ClockOrder.concurrent);
     expect(compareClocks({'A': 2}, {'A': 2, 'B': 1}), ClockOrder.before);

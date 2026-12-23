@@ -11,6 +11,27 @@ import 'package:raha_life/core/sync/backup/logical_drift_snapshot.dart';
 import 'package:raha_life/core/sync/backup/sync_crypto_service.dart';
 
 void main() {
+  test('malformed active keys are never replaced automatically', () async {
+    const storage = FlutterSecureStorage();
+    for (final broken in ['', 'AA==', '!']) {
+      FlutterSecureStorage.setMockInitialValues({'sync.master_key.v1': broken});
+      await expectLater(SyncCryptoService().exportRecoveryKey(), throwsFormatException);
+      expect(await storage.read(key: 'sync.master_key.v1'), broken);
+    }
+  });
+  test('secondary recovery keys remain usable across restart', () async {
+    final service = SyncCryptoService();
+    final original = await service.exportRecoveryKey();
+    final plain = Uint8List.fromList([0, 127, 255]);
+    final archive = await service.encrypt(plain);
+    FlutterSecureStorage.setMockInitialValues({});
+    final other = await service.exportRecoveryKey();
+    await service.importRecoveryKey(original);
+    final restarted = SyncCryptoService();
+    expect(await restarted.exportRecoveryKey(), other);
+    expect(await restarted.decrypt(archive), plain);
+    expect(archive, isNotEmpty);
+  });
   test('cancel after decrypt keeps current preferences and records', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
