@@ -182,6 +182,24 @@ class HomeEntry {
     reminder: reminder ?? this.reminder,
   );
 
+  ({int days, int streak, int scheduled}) habitProgress(DateTime today) {
+    final recorded = completedDates.toSet();
+    var days = 0, streak = 0, scheduled = 0;
+    var consecutive = true;
+    for (var i = 0; i < 30; i++) {
+      final day = DateTime(today.year, today.month, today.day - i);
+      if (!occursOn(day)) continue;
+      scheduled++;
+      if (recorded.contains(dayKey(day))) {
+        days++;
+        if (consecutive) streak++;
+      } else if (i > 0) {
+        consecutive = false;
+      }
+    }
+    return (days: days, streak: streak, scheduled: scheduled);
+  }
+
   bool occursOn(DateTime date) {
     final start = DateTime(dateTime.year, dateTime.month, dateTime.day);
     final target = DateTime(date.year, date.month, date.day);

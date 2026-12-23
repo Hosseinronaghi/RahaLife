@@ -20,7 +20,8 @@ import '../../../core/sync/providers/backup_target_factory.dart';
 import '../../../core/sync/providers/icloud_backup_target.dart';
 
 class SyncCenterScreen extends ConsumerWidget {
-  const SyncCenterScreen({this.advanced = false, super.key});
+  const SyncCenterScreen({this.advanced = false, this.tab = 0, super.key});
+  final int tab;
   final bool advanced;
 
   bool _fa(BuildContext context) =>
@@ -675,14 +676,26 @@ class SyncCenterScreen extends ConsumerWidget {
     String stamp(DateTime? date) => date == null
         ? _t(context, 'هنوز انجام نشده', 'Not yet completed')
         : '${compactDualDate(date.toLocal(), Localizations.localeOf(context))} — ${TimeOfDay.fromDateTime(date.toLocal()).format(context)}';
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _t(context, 'همگام‌سازی و پشتیبان‌گیری', 'Sync and backup'),
+    return DefaultTabController(
+      length: 3, initialIndex: tab,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_t(context, 'داده‌های من', 'My data')),
+          actions: [IconButton(
+            tooltip: _t(context, 'اتصال‌ها و تنظیمات', 'Connections and settings'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const SyncCenterScreen(advanced: true))),
+            icon: const Icon(Icons.tune_rounded),
+          )],
+          bottom: TabBar(tabs: [
+            Tab(text: _t(context, 'همگام‌سازی', 'Sync')),
+            Tab(text: _t(context, 'ابر', 'Cloud')),
+            Tab(text: _t(context, 'پشتیبان', 'Backup')),
+          ]),
         ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+        body: TabBarView(children: [
+          ListView(
+            padding: const EdgeInsets.all(16),
         children: [
           Text(
             _t(
@@ -822,9 +835,11 @@ class SyncCenterScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          _cloudCard(context, ref, busy),
-          const SizedBox(height: 16),
+          ]),
+          ListView(padding: const EdgeInsets.all(16), children: [
+            _cloudCard(context, ref, busy),
+          ]),
+          ListView(padding: const EdgeInsets.all(16), children: [
           _SectionCard(
             title: _t(context, 'پشتیبان‌گیری از اطلاعات', 'Back up your data'),
             icon: Icons.backup_outlined,
@@ -956,31 +971,8 @@ class SyncCenterScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          ListTile(
-            leading: const Icon(Icons.settings_outlined),
-            title: Text(
-              _t(
-                context,
-                'اتصال‌ها و تنظیمات پیشرفته',
-                'Connections and advanced settings',
-              ),
-            ),
-            subtitle: Text(
-              _t(
-                context,
-                'فضای شخصی، شبکه و جزئیات عملیات',
-                'Personal storage, network and operation details',
-              ),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const SyncCenterScreen(advanced: true),
-              ),
-            ),
-          ),
-        ],
+          ]),
+        ]),
       ),
     );
   }

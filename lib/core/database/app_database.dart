@@ -721,6 +721,9 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement(
+        'CREATE INDEX IF NOT EXISTS sync_pending_entity ON sync_changes(entity_type,entity_id,uploaded,version)',
+      );
+      await customStatement(
         'CREATE INDEX IF NOT EXISTS sync_pending_sequence ON sync_changes(uploaded, sequence)',
       );
       await customStatement(

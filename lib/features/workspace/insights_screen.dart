@@ -151,16 +151,19 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
             style: Theme.of(c).textTheme.titleLarge,
           ),
           for (final habit in habits)
-            ListTile(
-              leading: const Icon(Icons.task_alt),
-              title: Text(habit.title),
-              trailing: Text(
-                localizedNumber(
-                  habit.completedDates.length,
-                  Localizations.localeOf(c),
-                ),
-              ),
-            ),
+            Builder(builder: (context) {
+              final stats = habit.habitProgress(DateTime.now());
+              final locale = Localizations.localeOf(c);
+              final ratio = stats.scheduled == 0 ? 0 : (100 * stats.days / stats.scheduled).round();
+              return ListTile(
+                leading: const Icon(Icons.task_alt),
+                title: Text(habit.title),
+                subtitle: Text(localizeDigits(tr(c,
+                  '۳۰ روز اخیر · ${stats.days} از ${stats.scheduled} · ${stats.streak} نوبت پیاپی',
+                  'Last 30 days · ${stats.days} of ${stats.scheduled} · ${stats.streak} in a row'), locale)),
+                trailing: Text(localizeDigits('$ratio%', locale)),
+              );
+            }),
           const SizedBox(height: 24),
           Text(
             tr(c, 'بودجه و هدف', 'Budget & goals'),

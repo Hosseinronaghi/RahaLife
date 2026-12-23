@@ -58,6 +58,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
             final people = <Person>[];
             final home = <HomeEntry>[];
             final doses = <String, MedicationDose>{};
+            final snoozes = <String, List<MedicationDose>>{};
             const firstPass = {'medication_dose', 'person', 'home_entry'};
             for (final row in rows) {
               if (!firstPass.contains(row.entityType)) continue;
@@ -69,6 +70,9 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                 if (row.entityType == 'medication_dose') {
                   final dose = MedicationDose.fromJson(data);
                   doses[dose.id] = dose;
+                  if (dose.outcome == DoseOutcome.postponed && dose.remindAt != null) {
+                    (snoozes[dose.planId] ??= []).add(dose);
+                  }
                 }
                 if (row.entityType == 'person') {
                   people.add(Person.fromJson(data));
@@ -153,12 +157,7 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                       medicine.courseType == MedicationCourseType.asNeeded) {
                     continue;
                   }
-                  for (final dose in doses.values.where(
-                    (d) =>
-                        d.planId == medicine.id &&
-                        d.outcome == DoseOutcome.postponed &&
-                        d.remindAt != null,
-                  )) {
+                  for (final dose in snoozes[medicine.id] ?? const <MedicationDose>[]) {
                     result.add(
                       AgendaItem(
                         'dose-snooze:${dose.id}',

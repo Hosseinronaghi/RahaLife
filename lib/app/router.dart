@@ -112,6 +112,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/sync/modules',
             builder: (_, _) => const SyncModulesScreen(),
           ),
+          GoRoute(path: '/backup', builder: (_, _) => const SyncCenterScreen(tab: 2)),
           GoRoute(path: '/sync', builder: (_, _) => const SyncCenterScreen()),
           GoRoute(
             path: '/widgets',

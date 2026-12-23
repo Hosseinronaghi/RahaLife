@@ -149,6 +149,7 @@ class _PreviewState extends State<AttachmentPreview> {
             child: Center(
               child: Image.memory(
                 bytes!,
+                cacheWidth: 2048,
                 errorBuilder: (_, _, _) =>
                     Text(t('تصویر خوانده نشد.', 'Cannot read image.')),
               ),

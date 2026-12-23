@@ -470,7 +470,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
           () => c.push('/sync')),
         actionItem(sync.lastBackupAt == null
             ? tr(c, 'ساخت اولین پشتیبان', 'Create first backup')
-            : tr(c, 'نسخهٔ پشتیبان', 'Backup'), Icons.backup_outlined, () => c.push('/sync')),
+            : tr(c, 'نسخهٔ پشتیبان', 'Backup'), Icons.backup_outlined, () => c.push('/backup')),
       ], columns: 4),
       if (sync.lastBackupAt case final DateTime stamp)
         Padding(padding: const EdgeInsets.only(top: 8), child: Text(

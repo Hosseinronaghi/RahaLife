@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: ['review/rahalife-delivery']
+    branches: ['review/rahalife-delivery', 'review/rahalife-integration']
     paths: ['lib/**', 'tool/MainActivity.kt', 'tool/configure_branding.py', 'tool/write_oauth_build_config.py', 'pubspec.yaml', '.github/workflows/android-offline-signing.yml']
 permissions:
   contents: read
@@ -133,6 +133,8 @@ jobs:
           grep "^package: name='com.raha.raha_life' versionCode='$code'" ../manifest.txt
           if apksigner verify "$apk"; then echo "::error::Unexpected signature"; exit 1; fi
           sha256sum "$apk" > SHA256SUMS.txt
+          cp "$(dirname "$tools")/lib/apksigner.jar" apksigner.jar
+          sha256sum apksigner.jar >> SHA256SUMS.txt
       - name: Retain signing input only
         uses: actions/upload-artifact@v4
         with:
