@@ -1,6 +1,7 @@
 // Public parameter names remain stable for callers and stored-model compatibility.
 // ignore_for_file: prefer_initializing_formals
 import '../../../core/domain/money.dart';
+import '../../../core/native/core.dart';
 
 import '../../../core/notifications/reminder_models.dart';
 
@@ -269,6 +270,23 @@ class FinanceState {
     for (final e in transactions) {
       if (!includeFuture && e.postedAt.isAfter(cutoff)) continue;
       final n = BigInt.from(e.amountMinor);
+      // Stable ABI codes independent of enum ordering. Amounts remain BigInt.
+      final code = switch (e.type) {
+        FinanceTransactionType.income => 1,
+        FinanceTransactionType.expense => 2,
+        FinanceTransactionType.transfer => 3,
+        FinanceTransactionType.debt => 4,
+        FinanceTransactionType.receivable => 5,
+        FinanceTransactionType.saving => 6,
+        FinanceTransactionType.bill => 7,
+      };
+      final posting = evaluate(4, code, e.paid ? 1 : 0, e.toAccountId != null ? 1 : 0);
+      if (posting != null) {
+        if (posting == 1 || posting == 3) add(e.accountId, -n);
+        if (posting == 2) add(e.accountId, n);
+        if (posting == 3) add(e.toAccountId!, n);
+        continue;
+      }
       if ((e.type == FinanceTransactionType.transfer ||
               e.type == FinanceTransactionType.saving) &&
           e.toAccountId != null) {
