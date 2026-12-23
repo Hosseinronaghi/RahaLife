@@ -38,7 +38,9 @@ s = s.replace(after, after + """
       ).get();
       final report = [for (final row in rows)
         [row.data['entity_type'], jsonDecode(row.data['payload_json'] as String)]];
-      await File('${folder.path}/probe-result').writeAsString(jsonEncode(report), flush:true);
+      final staged = File('${folder.path}/probe-writing');
+      await staged.writeAsString(jsonEncode({'phase': probe, 'rows': report}), flush: true);
+      await staged.rename('${folder.path}/probe-result');
       debugPrint('RAHA_FIXTURE verified');
     }
 """)

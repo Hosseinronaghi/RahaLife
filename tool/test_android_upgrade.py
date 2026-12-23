@@ -201,17 +201,22 @@ def main():
             input=b'encrypt' if initial else b'reopen')
         launch(new_app)
         for _ in range(90):
-            prefs = preferences()
-            if 'reminders.refill.ready' in prefs and 'local.database.encrypted' in prefs:
-                break
+            # Preferences persist across process launches. Wait for a newly
+            # committed report before reading flags from the current launch.
+            if 'probe-result' in output('shell', 'run-as', new_app, 'ls', folder).splitlines():
+                prefs = preferences()
+                if 'reminders.refill.ready' in prefs and 'local.database.encrypted' in prefs:
+                    break
             time.sleep(1)
         else:
+            prefs = preferences()
             print('Requested:', 'local.database.encrypt.next' in prefs,
                   'Enabled:', 'local.database.encrypted' in prefs,
                   'Refill:', 'reminders.refill.ready' in prefs)
             raise RuntimeError('Encrypted cold start did not finish')
         result = json.loads(output('exec-out', 'run-as', new_app, 'cat', folder + '/probe-result'))
-        actual = {(kind, row['id']): row for kind, row in result}
+        assert result['phase'] == ('encrypt' if initial else 'reopen')
+        actual = {(kind, row['id']): row for kind, row in result['rows']}
         assert len(actual) == 5
         assert actual['rich_note', marker] == json.loads(payload)
         assert actual['medication_plan', marker + '-plan'] == json.loads(plan)
