@@ -2,7 +2,7 @@
   ".github/workflows/android-offline-signing.yml": "48c693eea986b0fd242be416a6cf3df16cd6a26d04521c810c5b89f2ab9a5da3",
   ".github/workflows/android-upgrade-preview.yml": "e5eaa08fbee8075bff6666ae1b8336fa4af53dbbcbc136e694f2d92398d0c501",
   ".github/workflows/apple-signed-preview.yml": "c1c9fa4fa2830ec35a06d518ab67d36d42a99cfc4c806e792cd20f5f18bbf024",
-  ".github/workflows/build-apple.yml": "50e242a603fc799ab90c04f9a3638f70ad590a1e148f6ef418369df67d3720e5",
+  ".github/workflows/build-apple.yml": "eb898f24592dd84e5ecf715a5e8e15b515c096cb04542a54dcf6103a9999ae7c",
   ".github/workflows/build-extended-platforms.yml": "7dd65b4cc1b609d3dd8b28b760bbc70333d4df28db9f6de3ee35837882d49946",
   ".github/workflows/build-release.yml": "464baa90df9d0bac0aecc39223763a5a508d548acd8a3be461bd9d43ccb9e676",
   ".github/workflows/flutter-ci.yml": "cd464f7e021de7af2cbbd1dbe8b8bb757ca4c6c0611d015441f5803db3171c03",
