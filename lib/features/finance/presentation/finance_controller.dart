@@ -185,6 +185,8 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       billIdentifier: billIdentifier?.trim(),
       paymentIdentifier: paymentIdentifier?.trim(),
       paid: paid,
+      paidAt: paid ? (previous?.paid == true ? previous?.paidAt : DateTime.now()) : null,
+      seriesId: previous?.seriesId,
       reminder: reminder,
       projectId: projectId,
     );

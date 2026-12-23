@@ -123,6 +123,8 @@ class FinanceTransaction {
     this.billIdentifier,
     this.paymentIdentifier,
     this.paid = false,
+    this.paidAt,
+    this.seriesId,
     this.reminder = const ReminderPlan(),
     this.projectId,
   }) : _legacyAmount = amount,
@@ -148,6 +150,8 @@ class FinanceTransaction {
         billIdentifier: json['billIdentifier'] as String?,
         paymentIdentifier: json['paymentIdentifier'] as String?,
         paid: json['paid'] as bool? ?? false,
+        paidAt: DateTime.tryParse(json['paidAt']?.toString() ?? '')?.toLocal(),
+        seriesId: json['seriesId'] as String?,
         projectId: json['projectId'] as String?,
         reminder: ReminderPlan.fromJson(
           json['reminder'] is Map
@@ -173,6 +177,10 @@ class FinanceTransaction {
   final String? billIdentifier;
   final String? paymentIdentifier;
   final bool paid;
+  final DateTime? paidAt;
+  final String? seriesId;
+
+  DateTime get postedAt => paid ? paidAt ?? dateTime : dateTime;
   final ReminderPlan reminder;
   final String? projectId;
 
@@ -193,11 +201,13 @@ class FinanceTransaction {
     'billIdentifier': billIdentifier,
     'paymentIdentifier': paymentIdentifier,
     'paid': paid,
+    if (paidAt != null) 'paidAt': paidAt!.toUtc().toIso8601String(),
+    if (seriesId != null) 'seriesId': seriesId,
     'reminder': reminder.toJson(),
     'projectId': projectId,
   };
 
-  FinanceTransaction copyWith({bool? paid, String? projectId}) =>
+  FinanceTransaction copyWith({bool? paid, DateTime? paymentTime, String? projectId}) =>
       FinanceTransaction(
         id: id,
         type: type,
@@ -212,6 +222,9 @@ class FinanceTransaction {
         billIdentifier: billIdentifier,
         paymentIdentifier: paymentIdentifier,
         paid: paid ?? this.paid,
+        seriesId: seriesId,
+        paidAt: paid == false ? null : paid == true && !this.paid
+            ? paymentTime ?? DateTime.now() : paidAt,
         reminder: reminder,
         projectId: projectId ?? this.projectId,
       );
@@ -223,7 +236,7 @@ class FinanceState {
   final List<FinanceAccount> accounts;
   final List<FinanceTransaction> transactions;
   BigInt _sum(bool Function(FinanceTransaction) include) => transactions
-      .where(include)
+      .where((e) => !e.postedAt.isAfter(DateTime.now()) && include(e))
       .fold(BigInt.zero, (sum, e) => sum + BigInt.from(e.amountMinor));
 
   BigInt get incomeMinor => _sum(
@@ -244,7 +257,8 @@ class FinanceState {
   double get expense => expenseMinor.toDouble() / 100;
   Set<String> get currencies => accounts.map((e) => e.currencyCode).toSet();
 
-  Map<String, BigInt> balancesByAccount() {
+  Map<String, BigInt> balancesByAccount({DateTime? asOf, bool includeFuture = false}) {
+    final cutoff = asOf ?? DateTime.now();
     final totals = {
       for (final a in accounts) a.id: BigInt.from(a.openingBalanceMinor),
     };
@@ -253,6 +267,7 @@ class FinanceState {
     }
 
     for (final e in transactions) {
+      if (!includeFuture && e.postedAt.isAfter(cutoff)) continue;
       final n = BigInt.from(e.amountMinor);
       if ((e.type == FinanceTransactionType.transfer ||
               e.type == FinanceTransactionType.saving) &&
@@ -278,7 +293,7 @@ class FinanceState {
     final codes = {for (final a in accounts) a.id: a.currencyCode};
     final result = <String, BigInt>{};
     for (final t in transactions) {
-      if (t.projectId != projectId) continue;
+      if (t.projectId != projectId || t.postedAt.isAfter(DateTime.now())) continue;
       final currency = codes[t.accountId] ?? '?';
       final amount = BigInt.from(t.amountMinor);
       final delta = switch (t.type) {

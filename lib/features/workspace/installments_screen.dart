@@ -1,3 +1,4 @@
+import 'package:shamsi_date/shamsi_date.dart';
 import '../../core/domain/money.dart';
 import '../finance/presentation/finance_screen.dart' show financeCurrencyLabel;
 import 'package:flutter/material.dart';
@@ -16,6 +17,18 @@ class InstallmentsScreen extends ConsumerStatefulWidget {
   ConsumerState<InstallmentsScreen> createState() => _InstallmentsState();
 }
 
+DateTime installmentDue(DateTime first, int index, {required bool solar}) {
+  if (solar) {
+    final j = Jalali.fromDateTime(first);
+    final number = j.month - 1 + index;
+    final start = Jalali(j.year + number ~/ 12, 1 + number % 12, 1);
+    final date = Jalali(start.year, start.month, j.day.clamp(1, start.monthLength)).toDateTime();
+    return DateTime(date.year, date.month, date.day, 9);
+  }
+  final last = DateTime(first.year, first.month + index + 1, 0).day;
+  return DateTime(first.year, first.month + index, first.day.clamp(1, last), 9);
+}
+
 class _InstallmentsState extends ConsumerState<InstallmentsScreen> {
   final title = TextEditingController(), amount = TextEditingController();
   int count = 12;
@@ -23,15 +36,9 @@ class _InstallmentsState extends ConsumerState<InstallmentsScreen> {
   DateTime first = DateTime.now();
   bool busy = false;
   String? error;
-  DateTime due(int i) {
-    final last = DateTime(first.year, first.month + i + 1, 0).day;
-    return DateTime(
-      first.year,
-      first.month + i,
-      first.day > last ? last : first.day,
-      9,
-    );
-  }
+  bool? solar;
+  bool remind = false;
+  DateTime due(int i) => installmentDue(first, i, solar: solar ?? true);
 
   @override
   void dispose() {
@@ -58,11 +65,13 @@ class _InstallmentsState extends ConsumerState<InstallmentsScreen> {
         );
       }
       final repo = DriftEntityRepository();
+      final seriesId = const Uuid().v4();
       await repo.db.transaction(() async {
         for (var i = 0; i < count; i++) {
           await repo.upsert('finance_transaction', {
             'id': const Uuid().v4(),
             'type': 'bill',
+            'seriesId': seriesId,
             'amount': value / 100,
             'amountMinor': value,
             'dateTime': due(i).toIso8601String(),
@@ -72,7 +81,7 @@ class _InstallmentsState extends ConsumerState<InstallmentsScreen> {
             'billType': 'loanInstallment',
             'note': '${title.text.trim()} · ${i + 1}/$count',
             'paid': false,
-            'reminder': {'enabled': false, 'repeat': 'none'},
+            'reminder': {'enabled': remind, 'repeat': 'none'},
           });
         }
       });
@@ -90,6 +99,7 @@ class _InstallmentsState extends ConsumerState<InstallmentsScreen> {
 
   @override
   Widget build(BuildContext c) {
+    solar ??= Localizations.localeOf(c).languageCode == 'fa';
     final accounts = ref
         .watch(financeProvider)
         .accounts
@@ -154,6 +164,13 @@ class _InstallmentsState extends ConsumerState<InstallmentsScreen> {
               onChanged: busy ? null : (v) => setState(() => count = v!),
             ),
           ),
+          SwitchListTile(
+            title: Text(tr(c, 'ماه‌های شمسی', 'Solar Hijri months')),
+            subtitle: Text(solar! ? tr(c, 'شمسی', 'Solar Hijri') : tr(c, 'میلادی', 'Gregorian')),
+            value: solar!, onChanged: busy ? null : (v) => setState(() => solar = v)),
+          SwitchListTile(
+            title: Text(tr(c, 'یادآوری ساعت ۹ روز سررسید', 'Reminder at 9 AM on each due date')),
+            value: remind, onChanged: busy ? null : (v) => setState(() => remind = v)),
           ListTile(
             title: Text(tr(c, 'اولین سررسید', 'First due date')),
             subtitle: Text(compactDualDate(first, Localizations.localeOf(c))),

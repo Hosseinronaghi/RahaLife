@@ -36,8 +36,8 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
     final rows = finance.transactions
         .where(
           (e) =>
-              e.dateTime.isAfter(start) &&
-              !e.dateTime.isAfter(DateTime.now()) &&
+              e.postedAt.isAfter(start) &&
+              !e.postedAt.isAfter(DateTime.now()) &&
               (account == null || e.accountId == account),
         )
         .toList();
@@ -74,7 +74,7 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
               }
 
               final csv =
-                  '\ufeffdate,type,account,currency,amount,category,note\n${rows.map((e) => [e.dateTime.toIso8601String(), e.type.name, e.accountId, finance.accounts.where((a) => a.id == e.accountId).firstOrNull?.currencyCode ?? '', Money(minorUnits: e.amountMinor, currencyCode: '').decimal, e.category, e.note].map(cell).join(',')).join('\n')}';
+                  '\ufeffdate,type,account,currency,amount,category,note\n${rows.map((e) => [e.postedAt.toIso8601String(), e.type.name, e.accountId, finance.accounts.where((a) => a.id == e.accountId).firstOrNull?.currencyCode ?? '', Money(minorUnits: e.amountMinor, currencyCode: '').decimal, e.category, e.note].map(cell).join(',')).join('\n')}';
               await FilePicker.saveFile(
                 fileName: 'Raha-Report.csv',
                 bytes: Uint8List.fromList(utf8.encode(csv)),
@@ -224,9 +224,9 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
                             finance.transactions
                                 .where(
                                   (e) =>
-                                      !e.dateTime.isBefore(from) &&
-                                      !e.dateTime.isAfter(until) &&
-                                      !e.dateTime.isAfter(DateTime.now()) &&
+                                      !e.postedAt.isBefore(from) &&
+                                      !e.postedAt.isAfter(until) &&
+                                      !e.postedAt.isAfter(DateTime.now()) &&
                                       (category.isEmpty ||
                                           e.category == category) &&
                                       finance.accounts.any(

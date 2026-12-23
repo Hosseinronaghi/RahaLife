@@ -155,6 +155,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                               item.type == FinanceTransactionType.debt ||
                               item.type == FinanceTransactionType.receivable)
                             item.paid ? l10n.paid : l10n.unpaid,
+                          if (item.paidAt != null)
+                            compactDualDate(item.paidAt!, Localizations.localeOf(context)),
                         ].join(' • '),
                       ),
                       trailing: SizedBox(
