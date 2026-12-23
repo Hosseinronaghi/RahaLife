@@ -1,3 +1,4 @@
+import '../../../core/security/device_gate.dart';
 import 'package:raha_life/core/widgets/action_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,23 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
+          if (DeviceGate.supported)
+            ValueListenableBuilder<bool>(
+              valueListenable: DeviceGate.enabled,
+              builder: (context, enabled, _) => SwitchListTile.adaptive(
+                title: Text(settings.locale.languageCode == 'fa' ? 'قفل برنامه' : 'App lock'),
+                subtitle: Text(settings.locale.languageCode == 'fa'
+                    ? 'پس از خروج با قفل گوشی یا اثر انگشت وارد شوید. ابتدا قفل گوشی را فعال کنید.'
+                    : 'Unlock after leaving with device credentials or biometrics. Set a screen lock first.'),
+                value: enabled,
+                onChanged: (value) async {
+                  if (!await DeviceGate.change(value) && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+                      settings.locale.languageCode == 'fa' ? 'احراز هویت انجام نشد' : 'Authentication not completed')));
+                  }
+                },
+              ),
+            ),
           SwitchListTile.adaptive(
             title: Text(
               settings.locale.languageCode == 'fa'

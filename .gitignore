@@ -56,3 +56,9 @@ key.properties
 keystore.properties
 *.jks.base64
 *.keystore.base64
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key

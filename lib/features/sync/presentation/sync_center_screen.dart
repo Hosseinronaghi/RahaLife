@@ -6,7 +6,7 @@ import 'restore_preview_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../core/security/device_gate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/locale_formatters.dart';
@@ -392,6 +392,17 @@ class SyncCenterScreen extends ConsumerWidget {
   }
 
   Future<void> _showRecoveryKey(BuildContext context, WidgetRef ref) async {
+    if (DeviceGate.supported && !await DeviceGate.authenticate()) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          _t(context, 'ابتدا قفل دستگاه را فعال و هویت را تأیید کنید.', 'Enable device lock and authenticate first.'))));
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    await DeviceGate.protectKey(true);
+    try {
+      if (!context.mounted) return;
     final key = await ref
         .read(syncSettingsProvider.notifier)
         .exportRecoveryKey();
@@ -419,19 +430,11 @@ class SyncCenterScreen extends ConsumerWidget {
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: SelectableText(key),
+              child: Text(key, textDirection: TextDirection.ltr),
             ),
           ],
         ),
         actions: [
-          TextButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: key));
-              if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-            },
-            icon: const Icon(Icons.copy_rounded),
-            label: Text(_t(context, 'کپی', 'Copy')),
-          ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(_t(context, 'بستن', 'Close')),
@@ -439,6 +442,9 @@ class SyncCenterScreen extends ConsumerWidget {
         ],
       ),
     );
+    } finally {
+      await DeviceGate.protectKey(false);
+    }
   }
 
   Future<bool> _confirmDestination(

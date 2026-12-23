@@ -23,6 +23,46 @@ class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var pending: MethodChannel.Result? = null
     private var driveReply: MethodChannel.Result? = null
+    private val requestUnlock = 42312
+    private var unlockResult: MethodChannel.Result? = null
+
+    private fun finishUnlock(ok: Boolean) {
+        val result = unlockResult
+        unlockResult = null
+        result?.success(ok)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun authenticate(reply: MethodChannel.Result) {
+        if (unlockResult != null) return reply.success(false)
+        val guard = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!guard.isDeviceSecure) return reply.success(false)
+        unlockResult = reply
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                    .setTitle("Raha Life")
+                    .setAllowedAuthenticators(
+                        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build()
+                prompt.authenticate(android.os.CancellationSignal(), mainExecutor,
+                    object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                            finishUnlock(true)
+                        }
+                        override fun onAuthenticationError(code: Int, message: CharSequence) {
+                            finishUnlock(false)
+                        }
+                    })
+            } else {
+                val intent = guard.createConfirmDeviceCredentialIntent("Raha Life", null)
+                if (intent == null) finishUnlock(false)
+                else startActivityForResult(intent, requestUnlock)
+            }
+        } catch (_: Exception) { finishUnlock(false) }
+    }
+
     private val requestDrive = 42311
     private val requestTree = 42310
     private val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -33,6 +73,18 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "com.raha.life/privacy")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "authenticate" -> authenticate(result)
+                    "secure" -> {
+                        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                        if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.raha.life/cloud")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -92,6 +144,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(code: Int, status: Int, data: Intent?) {
+        if (code == requestUnlock) {
+            finishUnlock(status == Activity.RESULT_OK)
+            return
+        }
         if (code == requestDrive) {
             val token = try {
                 if (status == Activity.RESULT_OK && data != null)

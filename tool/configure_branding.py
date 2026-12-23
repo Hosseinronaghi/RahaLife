@@ -18,6 +18,8 @@ manifest = root/'android/app/src/main/AndroidManifest.xml'
 if manifest.exists():
     text = manifest.read_text(encoding='utf-8')
     text = re.sub(r'(<application\b[^>]*?android:label=")[^"]*', r'\g<1>Raha Life', text, count=1, flags=re.S)
+    if 'android:allowBackup=' not in text:
+        text=text.replace('<application', '<application android:allowBackup="false" android:fullBackupContent="false"',1)
     if 'android.permission.RECORD_AUDIO' not in text:
         text=text.replace('<application', '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application',1)
     if 'com.linusu.flutter_web_auth_2.CallbackActivity' not in text:

@@ -1,3 +1,4 @@
+import 'core/security/device_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +12,7 @@ import 'core/sync/backup/local_backup_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    await DeviceGate.initialize();
     await SafeUpgradeCoordinator.prepare();
     await LocalBackupService().resumePendingRestore();
     await PrimaryDataMigrationCoordinator.migrateAll();

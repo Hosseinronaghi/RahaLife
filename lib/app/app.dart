@@ -1,3 +1,4 @@
+import '../core/security/device_gate.dart';
 import '../features/sync/presentation/synced_feature_refresh.dart';
 import '../core/notifications/agenda.dart';
 import '../core/notifications/reminder_coordinator.dart';
@@ -199,7 +200,7 @@ class _RahaLifeAppState extends ConsumerState<RahaLifeApp>
             child: content,
           );
         }
-        return Directionality(
+        return DeviceGate(child: Directionality(
           textDirection: locale.languageCode == 'fa'
               ? TextDirection.rtl
               : TextDirection.ltr,
@@ -264,7 +265,7 @@ class _RahaLifeAppState extends ConsumerState<RahaLifeApp>
               ),
             ],
           ),
-        );
+        ));
       },
       routerConfig: router,
     );
