@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -9,7 +10,7 @@ import 'canonical_json.dart';
 import 'causal_clock.dart';
 import 'sync_contract.dart';
 
-class DriftSyncStore implements SyncStore {
+class DriftSyncStore implements SyncStore, RemoteQuarantine {
   DriftSyncStore({
     required this.providerId,
     this.entityTypes,
@@ -38,6 +39,27 @@ class DriftSyncStore implements SyncStore {
         'AND cf.entity_type = sync_changes.entity_type '
         'AND cf.entity_id = sync_changes.entity_id)',
       );
+
+  Future<void> _ensureRemoteQuarantine() => db.customStatement(
+    'CREATE TABLE IF NOT EXISTS rejected_remote (provider TEXT NOT NULL, '
+    'digest TEXT NOT NULL, cursor TEXT, raw TEXT NOT NULL, PRIMARY KEY(provider,digest))');
+
+  @override
+  Future<void> retainRejected(List<String> rejected, String? cursor) async {
+    await _ensureRemoteQuarantine();
+    for (final raw in rejected) {
+      await db.customStatement(
+        'INSERT OR IGNORE INTO rejected_remote(provider,digest,cursor,raw) VALUES(?,?,?,?)',
+        [providerId, sha256.convert(utf8.encode(raw)).toString(), cursor, raw]);
+    }
+  }
+
+  Future<int> rejectedCount() async {
+    await _ensureRemoteQuarantine();
+    final count = await db.customSelect('SELECT COUNT(*) AS n FROM rejected_remote '
+        'WHERE provider=?', variables: [Variable.withString(providerId)]).getSingle();
+    return count.read<int>('n');
+  }
 
   Future<int> quarantinedCount() async {
     final rows = await db
@@ -114,8 +136,18 @@ class DriftSyncStore implements SyncStore {
   Future<void> requeueAllChanges() async {
     await db.transaction(() async {
       // Seed the current complete state, including records originally pulled from another provider.
-      final rows = await db.select(db.entityDocuments).get();
+      final query = db.select(db.entityDocuments);
+      if (entityTypes != null) query.where((row) => row.entityType.isIn(entityTypes!));
+      final rows = await query.get();
       for (final row in rows) {
+        final duplicate = await (db.select(db.syncChanges)
+          ..where((c) => c.entityType.equals(row.entityType) &
+            c.entityId.equals(row.id) & c.uploaded.equals(false) &
+            c.version.equals(row.version) & c.deviceId.equals(row.deviceId) &
+            c.payloadJson.equals(row.payloadJson) & c.clockJson.equals(row.clockJson) &
+            c.operation.equals(row.deletedAt == null ? 'upsert' : 'delete'))
+          ..limit(1)).getSingleOrNull();
+        if (duplicate != null) continue;
         await db
             .into(db.syncChanges)
             .insert(

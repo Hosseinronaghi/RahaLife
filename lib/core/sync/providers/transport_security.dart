@@ -19,6 +19,20 @@ String? connectionEndpoint(SyncConnectionProfile profile) =>
       _ => null,
     };
 
+bool localHttpHost(String host) {
+  if (host == 'localhost' || host == '::1') return true;
+  final parts = host.split('.');
+  if (parts.length != 4 ||
+      parts.any((v) => !RegExp(r'^(0|[1-9][0-9]{0,2})$').hasMatch(v))) {
+    return false;
+  }
+  final ip = parts.map(int.parse).toList();
+  if (ip.any((v) => v > 255)) return false;
+  return ip[0] == 127 || ip[0] == 10 ||
+      (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) ||
+      (ip[0] == 192 && ip[1] == 168);
+}
+
 void validateTransportSecurity(SyncConnectionProfile profile) {
   if (!usesHttpTransport(profile.kind)) return;
   final raw = connectionEndpoint(profile)?.trim() ?? '';
@@ -34,7 +48,7 @@ void validateTransportSecurity(SyncConnectionProfile profile) {
   }
   if (uri.scheme.toLowerCase() == 'https') return;
   if (uri.scheme.toLowerCase() == 'http' &&
-      profile.config['allowInsecureHttp'] == 'true') {
+      profile.config['allowInsecureHttp'] == 'true' && localHttpHost(uri.host)) {
     return;
   }
   throw const FormatException(

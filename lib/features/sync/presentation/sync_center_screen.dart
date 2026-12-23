@@ -755,6 +755,13 @@ class SyncCenterScreen extends ConsumerWidget {
                   icon: const Icon(Icons.sync),
                   label: Text(_t(context, 'همگام‌سازی الآن', 'Sync now')),
                 ),
+                if (state.rejectedRows > 0)
+                  ListTile(
+                    leading: const Icon(Icons.warning_amber_rounded),
+                    title: Text(_t(context,
+                      '${state.rejectedRows} رکورد دریافتی نامعتبر جدا نگهداری شده است.',
+                      '${state.rejectedRows} invalid incoming records retained separately.')),
+                  ),
                 if (state.quarantinedChanges > 0)
                   ListTile(
                     onTap: () => showSyncQuarantineSheet(context, ref),
@@ -787,8 +794,8 @@ class SyncCenterScreen extends ConsumerWidget {
                     child: Text(
                       _t(
                         context,
-                        'در اتصال فعلی، مدیر سرور می‌تواند داده‌های همگام‌شده را بخواند. فقط بخش‌های موردنظر خود را فعال کنید.',
-                        'The current server connection allows the server operator to read synced data. Enable only the modules you intend to sync.',
+                        'فقط یک مقصد برای همگام‌سازی رکوردها فعال است. مدیر سرور می‌تواند داده‌های همگام‌شده را بخواند. فقط بخش‌های موردنظر خود را فعال کنید.',
+                        'One record sync destination is active at a time. This connection allows the server operator to read synced data. Enable only the modules you intend to sync.',
                       ),
                     ),
                   ),

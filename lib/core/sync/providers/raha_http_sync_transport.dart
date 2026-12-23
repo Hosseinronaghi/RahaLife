@@ -6,6 +6,8 @@ import 'dart:convert';
 import '../../app_version.dart';
 
 import '../sync_contract.dart';
+import 'transport_security.dart';
+import 'verified_archive.dart';
 
 class RahaHttpSyncTransport implements SyncTransport {
   RahaHttpSyncTransport({
@@ -44,7 +46,7 @@ class RahaHttpSyncTransport implements SyncTransport {
       throw const FormatException('A valid Raha Sync Server URL is required.');
     }
     final scheme = uri.scheme.toLowerCase();
-    if (scheme == 'https' || (scheme == 'http' && allowInsecureHttp)) {
+    if (scheme == 'https' || (scheme == 'http' && allowInsecureHttp && localHttpHost(uri.host))) {
       return value;
     }
     throw const FormatException(
@@ -94,34 +96,32 @@ class RahaHttpSyncTransport implements SyncTransport {
     String? cursor,
   }) async {
     await _verify();
-    final response = await _dio.get<Object?>(
+    final response = await _dio.get<ResponseBody>(
       '$_baseUrl/v1/sync/pull',
       queryParameters: {
         'deviceId': deviceId,
         if (entityTypes != null) 'types': entityTypes!.join(','),
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
-      options: Options(followRedirects: false, headers: _headers),
+      options: Options(followRedirects: false, headers: _headers, responseType: ResponseType.stream),
     );
-    final data = response.data;
+    final body = response.data;
+    if (body == null) throw const FormatException('Missing sync response');
+    final bytes = await readBounded(body.stream, limit: 8 * 1024 * 1024);
+    final data = jsonDecode(utf8.decode(bytes));
     if (data is! Map ||
         data['changes'] is! List ||
         data['nextCursor'] == null) {
       throw const FormatException('Incomplete sync response');
     }
     final raw = data['changes'] as List;
-    if (raw.any((e) => e is! Map)) {
-      throw const FormatException('Malformed sync page; cursor retained.');
+    if (raw.length > 500 || data['hasMore'] is! bool) {
+      throw const FormatException('Unsupported sync page');
     }
+    final page = decodeRemoteRows(raw, entityTypes);
     return SyncPullResult(
-      changes: raw
-          .map(
-            (e) => SyncEnvelope.fromJson(Map<String, Object?>.from(e as Map)),
-          )
-          .where(
-            (e) => entityTypes == null || entityTypes!.contains(e.entityType),
-          )
-          .toList(),
+      changes: page.valid,
+      rejected: page.rejected,
       nextCursor: data['nextCursor'].toString(),
       hasMore: data['hasMore'] == true,
     );
@@ -172,4 +172,31 @@ class RahaHttpSyncTransport implements SyncTransport {
           .toList(),
     );
   }
+}
+
+({List<SyncEnvelope> valid, List<String> rejected}) decodeRemoteRows(
+    List rows, Set<String>? allowed) {
+  final valid = <SyncEnvelope>[];
+  final rejected = <String>[];
+  for (final raw in rows) {
+    try {
+      if (raw is! Map) throw const FormatException('Invalid row');
+      if (allowed != null && raw['entityType'] is String &&
+          !allowed.contains(raw['entityType'])) continue;
+      final change = SyncEnvelope.fromJson(Map<String, Object?>.from(raw));
+      if (change.version < 1 ||
+          (change.operation == SyncOperation.delete) != (change.deletedAtUtc != null) ||
+          (change.payload['id'] != null && change.payload['id'] != change.entityId)) {
+        throw const FormatException('Invalid identity or deletion marker');
+      }
+      valid.add(change);
+    } on FormatException {
+      rejected.add(jsonEncode(raw));
+    } on TypeError {
+      rejected.add(jsonEncode(raw));
+    } on ArgumentError {
+      rejected.add(jsonEncode(raw));
+    }
+  }
+  return (valid: valid, rejected: rejected);
 }

@@ -13,6 +13,7 @@ class SyncSettingsState {
     this.lastSyncAt,
     this.pendingChanges = 0,
     this.quarantinedChanges = 0,
+    this.rejectedRows = 0,
     this.conflicts = 0,
     this.deviceId = '',
     this.busyConnectionId,
@@ -29,6 +30,7 @@ class SyncSettingsState {
   final DateTime? lastSyncAt;
   final int pendingChanges;
   final int quarantinedChanges;
+  final int rejectedRows;
   final int conflicts;
   final String deviceId;
   final String? busyConnectionId;
@@ -69,6 +71,7 @@ class SyncSettingsState {
     DateTime? lastSyncAt,
     int? pendingChanges,
     int? quarantinedChanges,
+    int? rejectedRows,
     int? conflicts,
     String? deviceId,
     String? busyConnectionId,
@@ -86,6 +89,7 @@ class SyncSettingsState {
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
       pendingChanges: pendingChanges ?? this.pendingChanges,
+      rejectedRows: rejectedRows ?? this.rejectedRows,
       quarantinedChanges: quarantinedChanges ?? this.quarantinedChanges,
       conflicts: conflicts ?? this.conflicts,
       deviceId: deviceId ?? this.deviceId,

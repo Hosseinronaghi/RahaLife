@@ -99,11 +99,13 @@ class SyncPullResult {
     required this.changes,
     required this.nextCursor,
     this.hasMore = false,
+    this.rejected = const [],
   });
 
   final List<SyncEnvelope> changes;
   final String? nextCursor;
   final bool hasMore;
+  final List<String> rejected;
 }
 
 class SyncPushResult {
@@ -143,6 +145,10 @@ abstract interface class SyncTransport {
 
 /// Local storage adapter. Drift is the source of truth. Local feature edits are
 /// appended to a durable change log, then only those deltas are pushed.
+abstract interface class RemoteQuarantine {
+  Future<void> retainRejected(List<String> rejected, String? cursor);
+}
+
 abstract interface class SyncStore {
   Future<T> atomic<T>(Future<T> Function() action);
   Future<String?> readCursor();
@@ -189,6 +195,13 @@ class RecordSyncEngine implements SyncService {
       visited.add(next);
       await store.atomic(() async {
         final conflicts = <SyncConflict>[];
+        if (pulled.rejected.isNotEmpty) {
+          final destination = store;
+          if (destination is! RemoteQuarantine) {
+            throw const FormatException('Cannot persist rejected changes');
+          }
+          await (destination as RemoteQuarantine).retainRejected(pulled.rejected, cursor);
+        }
         for (final remote in pulled.changes) {
           final local = await store.readCurrent(
             remote.entityType,

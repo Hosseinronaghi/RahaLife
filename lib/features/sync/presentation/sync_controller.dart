@@ -405,7 +405,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
   Future<void> _refreshSyncMetrics({String? providerId}) async {
     final profile = state.primaryConnection;
     final store = DriftSyncStore(
-      providerId: providerId ?? '__metrics__',
+      providerId: _activeRecordProviderId ?? providerId ?? '__metrics__',
       entityTypes: profile == null ? null : syncTypes(profile.config),
     );
     final pending = await store.pendingCount();
@@ -414,6 +414,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       pendingChanges: pending,
       conflicts: conflicts,
       quarantinedChanges: await store.quarantinedCount(),
+      rejectedRows: await store.rejectedCount(),
     );
   }
 
@@ -520,7 +521,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
           return null;
         }
         final prefs = await SharedPreferences.getInstance();
-        await DriftSyncStore(providerId: scopeId).requeueAllChanges();
+        await DriftSyncStore(providerId: scopeId, entityTypes: syncTypes(profile.config)).requeueAllChanges();
         if (!await prefs.setString(_activeRecordProviderKey, scopeId)) {
           throw StateError('Could not save sync destination confirmation.');
         }
@@ -613,7 +614,10 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
     return result != null;
   }
 
+  DateTime? _retryAt;
+  int _failures = 0;
   Future<bool> runAutoSyncIfEnabled() async {
+    if (_retryAt?.isAfter(DateTime.now()) == true) return false;
     if (!state.autoSync || !state.canAutoSync) {
       return false;
     }
@@ -624,7 +628,15 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
           connectivity.contains(ConnectivityResult.ethernet);
       if (!allowed) return false;
     }
-    return syncAllEnabled();
+    final ok = await syncAllEnabled();
+    if (ok) {
+      _retryAt = null;
+      _failures = 0;
+    } else {
+      if (_failures < 6) _failures++;
+      _retryAt = DateTime.now().add(Duration(minutes: 1 << _failures));
+    }
+    return ok;
   }
 
   Future<bool> runAutoBackupIfDue() async {
