@@ -1,0 +1,81 @@
+name: Replace Windows 4058
+on:
+  push:
+    branches: ['review/replace-windows-4058']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Hosseinronaghi/RahaLife
+    steps:
+      - name: Stage verify and swap only the portable ZIP and desktop hashes
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/artifacts/17700499020/zip > portable.zip
+          echo 'f61f6ce0250011e225f75a6ba059a0192ecedf810b75a18bfa473c8c244ec09a  portable.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import subprocess as sp,json,hashlib,zipfile,pathlib,re,os
+          base='repos/Hosseinronaghi/RahaLife/releases/'
+          def gh(*args):
+              return sp.check_output(['gh',*args])
+          def assets():
+              r=json.loads(gh('api',base+'tags/v2.0.0'))
+              assert r['id']==495083522 and not r['immutable']
+              return {a['name']:a for a in r['assets']}
+          def endpoint(a):
+              return base+'assets/'+str(a['id'])
+          def download(a):
+              return gh('api','-H','Accept: application/octet-stream',endpoint(a))
+          def rename(a,name):
+              gh('api','-X','PATCH',endpoint(a),'-f','name='+name)
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          win='RahaLife-2.0.0-4058-Windows-x64.zip'
+          sums='SHA256SUMS-desktop.txt'
+          old='fce5df890746398fe22710664df456ca00e2e935897169a4039f772ba4c61aa2'
+          new='32aaeb895d8e8a7497df53f1747908e415d3423d786533a8b72554b4ab6f1625'
+          original=assets()
+          assert original[win]['digest']=='sha256:'+old
+          data=zipfile.ZipFile('portable.zip').read(win[:-4]+'-Release.zip')
+          assert digest(data)==new
+          txt=download(original[sums])
+          assert digest(txt)=='3b80218db8021b9cac6e6258bea613351a9ec3beb68b5c265cd3f0a5cbf210fd'
+          assert txt.lower().count(old.encode())==1 and win.encode() in txt
+          payload={win:data,sums:re.sub(old.encode(),new.encode(),txt,flags=re.I)}
+          prefix=os.environ['GITHUB_RUN_ID']+'-'
+          staged={}
+          try:
+              for name,content in payload.items():
+                  tmp=prefix+name
+                  pathlib.Path(tmp).write_bytes(content)
+                  gh('release','upload','v2.0.0',tmp)
+                  staged[name]=assets()[tmp]
+                  assert download(staged[name])==content
+              for name in payload:
+                  rename(original[name],'previous-'+prefix+name)
+                  rename(staged[name],name)
+              current=assets()
+              for name,content in payload.items():
+                  a=current[name]
+                  assert download(a)==content and a['digest']=='sha256:'+digest(content)
+                  print('VERIFIED',a['browser_download_url'],digest(content))
+              for name in original.keys()-payload.keys():
+                  assert original[name]['id']==current[name]['id']
+          except Exception:
+              for name,a in staged.items():
+                  gh('api','-X','DELETE',endpoint(a))
+              for name in payload:
+                  if name not in assets():
+                      rename(original[name],name)
+              raise
+          for name in payload:
+              gh('api','-X','DELETE',endpoint(original[name]))
+          assert assets().keys()==original.keys()
+          PY
+          gh release download v2.0.0 -p SHA256SUMS-desktop.txt -p '*Windows-x64.zip'
+          sha256sum --ignore-missing -c SHA256SUMS-desktop.txt
