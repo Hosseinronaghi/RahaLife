@@ -33,7 +33,7 @@ Future<void> snapshotBeforeUpgrade(File source, int target) async {
           throw StateError('Invalid safety snapshot');
         }
       } finally {
-        check.dispose();
+        check.close();
       }
       if (await destination.exists()) {
         await temp.rename('${destination.path}.${DateTime.now().microsecondsSinceEpoch}');
@@ -44,6 +44,6 @@ Future<void> snapshotBeforeUpgrade(File source, int target) async {
       if (await temp.exists()) await temp.delete();
     }
   } finally {
-    db.dispose();
+    db.close();
   }
 }

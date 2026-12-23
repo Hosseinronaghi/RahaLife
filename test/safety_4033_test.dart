@@ -49,14 +49,14 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final file = File('${dir.path}/test.db');
     final source = sqlite3.open(file.path);
-    addTearDown(source.dispose);
+    addTearDown(source.close);
     source.execute('PRAGMA journal_mode=WAL');
     source.execute('PRAGMA user_version=7');
     source.execute('CREATE TABLE sample(id INTEGER)');
     source.execute('INSERT INTO sample VALUES(42)');
     await snapshotBeforeUpgrade(file, 8);
     final copy = sqlite3.open('${file.path}.pre-7-to-8.bak', mode: OpenMode.readOnly);
-    addTearDown(copy.dispose);
+    addTearDown(copy.close);
     expect(copy.select('SELECT id FROM sample').single['id'], 42);
     await expectLater(snapshotBeforeUpgrade(file, 6), throwsStateError);
   });

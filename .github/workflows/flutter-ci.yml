@@ -41,6 +41,10 @@ jobs:
         run: rm -f test/widget_test.dart
       - run: flutter clean
       - run: flutter pub get
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolved-native-lock
+          path: pubspec.lock
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
       - name: Native Rust and Flutter ABI checks
