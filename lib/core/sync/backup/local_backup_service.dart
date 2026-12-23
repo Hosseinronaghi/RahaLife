@@ -247,7 +247,8 @@ class LocalBackupService {
       for (final key in _portable.keys)
         if (prefs.containsKey(key)) key: prefs.get(key),
     }, legacy: false);
-    final entities = await _logicalSnapshot.exportEntities();
+    final entities = await _logicalSnapshot.exportEntities(maxPayloadBytes: maxBackupBytes);
+
     verifyFiles(entities);
     // Logical records are read from a consistent committed SQLite snapshot.
     // Copying a live SQLite file would miss WAL pages.
@@ -262,8 +263,9 @@ class LocalBackupService {
       'entities': entities,
       'database': databaseBytes == null ? null : base64Encode(databaseBytes),
     };
-    final clearBytes = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
-    if (clearBytes.length > (maxBackupBytes - 1024) * 3 ~/ 4) {
+    final encoded = JsonUtf8Encoder().convert(payload);
+    final clearBytes = encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
+    if (clearBytes.length > maxBackupBytes - 1024) {
       throw StateError('Backup exceeds the supported size.');
     }
     final encrypted = await _crypto.encrypt(clearBytes);

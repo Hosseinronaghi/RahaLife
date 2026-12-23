@@ -21,6 +21,7 @@ import '../../../core/sync/backup/local_backup_service.dart';
 import '../../../core/sync/backup/sync_crypto_service.dart';
 import '../../../core/sync/drift_sync_store.dart';
 import '../../../core/sync/providers/backup_target.dart';
+import '../../../core/sync/providers/verified_archive.dart';
 import '../../../core/sync/providers/backup_target_factory.dart';
 import '../../../core/sync/providers/provider_credentials.dart';
 import '../../../core/sync/providers/raha_http_sync_transport.dart';
@@ -346,13 +347,17 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         credentials: credentials,
       );
       final createdAt = package.summary.createdAtUtc;
-      await target.upload(
-        BackupObject(
+      final object = BackupObject(
           bytes: package.bytes,
           fileName: _backupFileName(createdAt),
           createdAtUtc: createdAt,
-        ),
       );
+      if (target is VerifiedArchive) {
+        await target.rotate(object, (bytes) async =>
+            (await _backupService.previewEncryptedBackup(bytes)).date);
+      } else {
+        await target.upload(object);
+      }
       final now = DateTime.now().toUtc();
       final updated = profile.copyWith(
         lastSuccessAt: now,
@@ -700,7 +705,11 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
         profile: profile,
         credentials: credentials,
       );
-      final object = await target.downloadLatest();
+      final object = target is VerifiedArchive
+          ? await target.recoverable((bytes) async {
+              await _backupService.previewEncryptedBackup(bytes);
+            })
+          : await target.downloadLatest();
       if (object == null) {
         state = state.copyWith(
           clearBusyConnection: true,

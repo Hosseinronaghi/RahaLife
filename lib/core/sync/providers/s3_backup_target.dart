@@ -6,8 +6,9 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 
 import 'backup_target.dart';
+import 'verified_archive.dart';
 
-class S3BackupTarget implements BackupTarget {
+class S3BackupTarget with VerifiedArchive {
   S3BackupTarget({required this.profile, required this.credentials, Dio? dio})
     : _dio =
           dio ??
@@ -161,7 +162,7 @@ class S3BackupTarget implements BackupTarget {
     };
   }
 
-  Future<Response<List<int>>> _requestBytes({
+  Future<Response<ResponseBody>> _requestBytes({
     required String method,
     required String objectName,
     Uint8List? body,
@@ -174,17 +175,19 @@ class S3BackupTarget implements BackupTarget {
       body: payload,
       now: DateTime.now().toUtc(),
     );
-    return _dio.request<List<int>>(
+    final result = await _dio.request<ResponseBody>(
       uri.toString(),
       data: body,
       options: Options(
         followRedirects: false,
         method: method,
         headers: headers,
-        responseType: ResponseType.bytes,
+        responseType: ResponseType.stream,
         validateStatus: (_) => true,
       ),
     );
+    if (method != 'GET') await result.data?.stream.listen(null).cancel();
+    return result;
   }
 
   @override
@@ -224,10 +227,10 @@ class S3BackupTarget implements BackupTarget {
   }
 
   @override
-  Future<void> upload(BackupObject object) async {
+  Future<void> putNamed(String name, BackupObject object) async {
     final response = await _requestBytes(
       method: 'PUT',
-      objectName: 'latest.rahabackup',
+      objectName: name,
       body: object.bytes,
     );
     final status = response.statusCode ?? 0;
@@ -237,19 +240,16 @@ class S3BackupTarget implements BackupTarget {
   }
 
   @override
-  Future<BackupObject?> downloadLatest() async {
+  Future<BackupObject?> getNamed(String name) async {
     final response = await _requestBytes(
       method: 'GET',
-      objectName: 'latest.rahabackup',
+      objectName: name,
     );
-    if (response.statusCode == 404) return null;
-    final status = response.statusCode ?? 0;
-    if (status < 200 || status >= 300 || response.data == null) {
-      throw StateError('S3 download failed with HTTP $status.');
-    }
+    final bytes = await readArchive(response);
+    if (bytes == null) return null;
     return BackupObject(
-      bytes: Uint8List.fromList(response.data!),
-      fileName: 'latest.rahabackup',
+      bytes: bytes,
+      fileName: name,
       createdAtUtc: DateTime.now().toUtc(),
     );
   }

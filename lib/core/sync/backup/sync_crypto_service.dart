@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart' as hashes;
 import 'dart:typed_data';
@@ -78,8 +79,22 @@ class SyncCryptoService {
   });
 
   String _keyId(List<int> bytes) => hashes.sha256.convert(bytes).toString();
+  // The compact envelope keeps the same AES-GCM key and plaintext schema.
+  // Authenticate the format marker as additional data to separate formats.
+  static final _compact = Uint8List.fromList(ascii.encode('RAHA-GCM-2\n'));
   Future<Uint8List> encrypt(Uint8List clearBytes) async {
     final key = await getOrCreateMasterKey();
+    if (clearBytes.length >= 8 * 1024 * 1024) {
+      final box = await _cipher.encrypt(clearBytes, secretKey: key, aad: _compact);
+      final output = Uint8List(_compact.length + 32 + 12 + box.cipherText.length + 16);
+      var start = 0;
+      for (final part in [_compact, hashes.sha256.convert(await key.extractBytes()).bytes,
+          box.nonce, box.cipherText, box.mac.bytes]) {
+        output.setAll(start, part);
+        start += part.length;
+      }
+      return output;
+    }
     final box = await _cipher.encrypt(clearBytes, secretKey: key);
     final envelope = <String, Object?>{
       'format': _format,
@@ -92,6 +107,28 @@ class SyncCryptoService {
   }
 
   Future<Uint8List> decrypt(Uint8List encryptedBytes) async {
+    if (encryptedBytes.isNotEmpty && encryptedBytes.first == _compact.first) {
+      final n = _compact.length;
+      if (encryptedBytes.length < n + 60 ||
+          !const ListEquality<int>().equals(_compact, Uint8List.sublistView(encryptedBytes, 0, n))) {
+        throw const FormatException('Invalid archive header');
+      }
+      final id = hashes.Digest(Uint8List.sublistView(encryptedBytes, n, n + 32));
+      final box = SecretBox(Uint8List.sublistView(encryptedBytes, n + 44, encryptedBytes.length - 16),
+        nonce: Uint8List.sublistView(encryptedBytes, n + 32, n + 44),
+        mac: Mac(Uint8List.sublistView(encryptedBytes, encryptedBytes.length - 16)));
+      for (final raw in await _storedKeys()) {
+        final bytes = base64Url.decode(raw);
+        if (hashes.sha256.convert(bytes) != id) continue;
+        try {
+          final result = await _cipher.decrypt(box, secretKey: SecretKey(bytes), aad: _compact);
+          return result is Uint8List ? result : Uint8List.fromList(result);
+        } on SecretBoxAuthenticationError {
+          throw const FormatException('Backup authentication failed');
+        }
+      }
+      throw const FormatException('Recovery key required');
+    }
     final decoded = jsonDecode(utf8.decode(encryptedBytes));
     if (decoded is! Map || decoded['format'] != _format) {
       throw const FormatException('Unsupported Raha backup format.');
@@ -101,13 +138,7 @@ class SyncCryptoService {
       nonce: base64Url.decode(decoded['nonce']! as String),
       mac: Mac(base64Url.decode(decoded['mac']! as String)),
     );
-    final keys = await _serializeKeys(() async {
-      final active = await _storage.read(key: _masterKeyStorageKey);
-      return [
-        if (active != null && active.isNotEmpty) active,
-        ...await _recoveryKeys(),
-      ];
-    });
+    final keys = await _storedKeys();
     for (final key in keys) {
       final bytes = base64Url.decode(key);
       if (decoded['keyId'] != null && decoded['keyId'] != _keyId(bytes)) {
@@ -124,4 +155,11 @@ class SyncCryptoService {
       'Backup authentication failed. Check the recovery key and file.',
     );
   }
+  Future<List<String>> _storedKeys() => _serializeKeys(() async {
+      final active = await _storage.read(key: _masterKeyStorageKey);
+      return [
+        if (active != null && active.isNotEmpty) active,
+        ...await _recoveryKeys(),
+      ];
+    });
 }

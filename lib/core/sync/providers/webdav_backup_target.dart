@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
 import 'backup_target.dart';
+import 'verified_archive.dart';
 
-class WebDavBackupTarget implements BackupTarget {
+class WebDavBackupTarget with VerifiedArchive {
   WebDavBackupTarget({
     required this.profile,
     required this.credentials,
@@ -131,10 +131,10 @@ class WebDavBackupTarget implements BackupTarget {
   }
 
   @override
-  Future<void> upload(BackupObject object) async {
+  Future<void> putNamed(String name, BackupObject object) async {
     await _ensureDirectory();
     final response = await _dio.put<Object?>(
-      _urlFor('latest.rahabackup'),
+      _urlFor(name),
       data: object.bytes,
       options: Options(
         followRedirects: false,
@@ -157,28 +157,21 @@ class WebDavBackupTarget implements BackupTarget {
   }
 
   @override
-  Future<BackupObject?> downloadLatest() async {
-    final response = await _dio.get<List<int>>(
-      _urlFor('latest.rahabackup'),
+  Future<BackupObject?> getNamed(String name) async {
+    final response = await _dio.get<ResponseBody>(
+      _urlFor(name),
       options: Options(
         followRedirects: false,
         headers: _headers,
-        responseType: ResponseType.bytes,
+        responseType: ResponseType.stream,
         validateStatus: (_) => true,
       ),
     );
-    if (response.statusCode == 404) return null;
-    final status = response.statusCode ?? 0;
-    if (status < 200 || status >= 300 || response.data == null) {
-      throw DioException(
-        requestOptions: response.requestOptions,
-        response: response,
-        message: 'WebDAV download failed with HTTP $status',
-      );
-    }
+    final bytes = await readArchive(response);
+    if (bytes == null) return null;
     return BackupObject(
-      bytes: Uint8List.fromList(response.data!),
-      fileName: 'latest.rahabackup',
+      bytes: bytes,
+      fileName: name,
       createdAtUtc: DateTime.now().toUtc(),
     );
   }

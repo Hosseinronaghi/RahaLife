@@ -1,8 +1,8 @@
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
 import 'backup_target.dart';
+import 'verified_archive.dart';
 
 class CustomHttpBackupTarget implements BackupTarget {
   CustomHttpBackupTarget({
@@ -109,26 +109,19 @@ class CustomHttpBackupTarget implements BackupTarget {
 
   @override
   Future<BackupObject?> downloadLatest() async {
-    final response = await _dio.get<List<int>>(
+    final response = await _dio.get<ResponseBody>(
       '$_baseUrl/v1/backup/latest',
       options: Options(
         followRedirects: false,
         headers: _headers,
-        responseType: ResponseType.bytes,
+        responseType: ResponseType.stream,
         validateStatus: (_) => true,
       ),
     );
-    if (response.statusCode == 404) return null;
-    final status = response.statusCode ?? 0;
-    if (status < 200 || status >= 300 || response.data == null) {
-      throw DioException(
-        requestOptions: response.requestOptions,
-        response: response,
-        message: 'Server download failed with HTTP $status',
-      );
-    }
+    final bytes = await readArchive(response);
+    if (bytes == null) return null;
     return BackupObject(
-      bytes: Uint8List.fromList(response.data!),
+      bytes: bytes,
       fileName: 'latest.rahabackup',
       createdAtUtc: DateTime.now().toUtc(),
     );

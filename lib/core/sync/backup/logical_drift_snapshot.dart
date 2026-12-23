@@ -36,9 +36,17 @@ class LogicalDriftSnapshotService {
   final AppDatabase db;
   static const _uuid = Uuid();
 
-  Future<List<Map<String, Object?>>> exportEntities() async {
+  Future<List<Map<String, Object?>>> exportEntities({int? maxPayloadBytes}) async {
     return db.transaction(() async {
       final result = <Map<String, Object?>>[];
+      if (maxPayloadBytes != null) {
+        final size = await db.customSelect(
+          'SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) AS bytes FROM entity_documents',
+        ).getSingle();
+        if (size.read<int>('bytes') > maxPayloadBytes) {
+          throw StateError('Backup exceeds the supported size.');
+        }
+      }
       String? lastType, lastId;
       while (true) {
         final query = db.select(db.entityDocuments)
