@@ -10,9 +10,23 @@ class ShoppingDriftRepository {
 
   final DriftEntityRepository _entities;
 
+  bool _invalidLinks = false;
+  bool get incomplete => _invalidLinks || _entities.incomplete;
+
   Future<List<ShoppingListData>> load() async {
-    final listPayloads = await _entities.loadAll(listEntityType);
-    final itemPayloads = await _entities.loadAll(itemEntityType);
+    _invalidLinks = true;
+    final listPayloads = await _entities.loadTyped(listEntityType, (map) {
+      ShoppingListData.fromJson({...map, 'items': <Object?>[]});
+      return map;
+    });
+    final parents = listPayloads.map((row) => row['id']).toSet();
+    final itemPayloads = await _entities.loadTyped(itemEntityType, (map) {
+      if (!parents.contains(map['listId'])) {
+        throw const FormatException('Missing parent');
+      }
+      ShoppingItemData.fromJson(map);
+      return map;
+    });
     final itemsByList = <String, List<ShoppingItemData>>{};
     for (final payload in itemPayloads) {
       final listId = payload['listId']?.toString();
@@ -22,7 +36,7 @@ class ShoppingDriftRepository {
           .putIfAbsent(listId, () => [])
           .add(ShoppingItemData.fromJson(itemJson));
     }
-    return listPayloads
+    final result = listPayloads
         .map((payload) {
           final data = Map<String, Object?>.from(payload);
           final id = data['id']!.toString();
@@ -32,9 +46,12 @@ class ShoppingDriftRepository {
           return ShoppingListData.fromJson(data);
         })
         .toList(growable: false);
+    _invalidLinks = false;
+    return result;
   }
 
   Future<void> saveAll(List<ShoppingListData> lists) async {
+    if (incomplete) throw StateError('Load shopping lists before saving');
     final parentPayloads = <Map<String, Object?>>[];
     final itemPayloads = <Map<String, Object?>>[];
     for (final list in lists) {
@@ -47,7 +64,7 @@ class ShoppingDriftRepository {
         });
       }
     }
-    await _entities.db.transaction(() async {
+    await _entities.atomic(() async {
       await _entities.replaceAll(listEntityType, parentPayloads);
       await _entities.replaceAll(itemEntityType, itemPayloads);
     });

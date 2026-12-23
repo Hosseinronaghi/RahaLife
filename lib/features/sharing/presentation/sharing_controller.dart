@@ -25,6 +25,8 @@ class SharingNotifier extends StateNotifier<List<ShareGrant>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -32,10 +34,9 @@ class SharingNotifier extends StateNotifier<List<ShareGrant>> {
         entityType: _entityType,
         preferenceKeys: const ['sharing.grants.v1'],
       );
-      state = (await _repository.loadAll(
-        _entityType,
-      )).map(ShareGrant.fromJson).toList(growable: false);
+      state = await _repository.loadTyped(_entityType, ShareGrant.fromJson);
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -43,6 +44,9 @@ class SharingNotifier extends StateNotifier<List<ShareGrant>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

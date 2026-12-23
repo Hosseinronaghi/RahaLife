@@ -25,6 +25,8 @@ class InboxNotifier extends StateNotifier<List<InboxItem>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -33,11 +35,10 @@ class InboxNotifier extends StateNotifier<List<InboxItem>> {
         preferenceKeys: const ['inbox.items.v1'],
       );
       state =
-          (await _repository.loadAll(
-              _entityType,
-            )).map(InboxItem.fromJson).toList(growable: false)
+          (await _repository.loadTyped(_entityType, InboxItem.fromJson))
             ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -45,6 +46,9 @@ class InboxNotifier extends StateNotifier<List<InboxItem>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

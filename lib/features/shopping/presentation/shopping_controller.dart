@@ -26,10 +26,13 @@ class ShoppingNotifier extends StateNotifier<List<ShoppingListData>> {
   final bool persistenceEnabled;
   final ShoppingDriftRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       state = await _repository.load();
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -37,6 +40,9 @@ class ShoppingNotifier extends StateNotifier<List<ShoppingListData>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.saveAll(state);
   }
 

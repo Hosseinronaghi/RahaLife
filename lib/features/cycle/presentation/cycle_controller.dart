@@ -29,6 +29,8 @@ class CycleNotifier extends StateNotifier<List<CycleLog>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -37,11 +39,10 @@ class CycleNotifier extends StateNotifier<List<CycleLog>> {
         preferenceKeys: const ['cycle.logs.v1'],
       );
       state =
-          (await _repository.loadAll(
-              _entityType,
-            )).map(CycleLog.fromJson).toList()
+          (await _repository.loadTyped(_entityType, CycleLog.fromJson))
             ..sort((a, b) => b.startDate.compareTo(a.startDate));
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -49,6 +50,9 @@ class CycleNotifier extends StateNotifier<List<CycleLog>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

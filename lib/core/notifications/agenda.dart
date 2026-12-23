@@ -20,12 +20,13 @@ class AgendaItem {
     this.plan, {
     this.done = false,
     this.doseOutcome,
+    this.recurringKey,
     this.type = 'affair',
     this.entityId,
     this.entityType,
   });
   final String key, title, route, type;
-  final String? entityId, entityType;
+  final String? entityId, entityType, recurringKey;
   final DateTime at;
   final ReminderPlan plan;
   final bool done;
@@ -172,10 +173,14 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                       ),
                     );
                   }
+                  final once = medicine.reminder.repeat == ReminderRepeat.none;
+                  final anchor = medicine.startDate ?? row.createdAt.toLocal();
                   final next = medicine.nextDoseDateTime(
-                    now.subtract(const Duration(days: 1)),
+                    once
+                        ? DateTime(anchor.year, anchor.month, anchor.day - 1, 23, 59)
+                        : now.subtract(const Duration(days: 1)),
                   );
-                  for (var i = 0; i < 31; i++) {
+                  for (var i = 0; i < (once ? 1 : 31); i++) {
                     final date = DateTime(
                       next.year,
                       next.month,
@@ -193,6 +198,11 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                         date,
                         '/medication',
                         medicine.reminder,
+                        recurringKey: medicine.courseType == MedicationCourseType.continuous &&
+                            medicine.calculatedEndDate == null &&
+                            medicine.reminder.repeat == ReminderRepeat.daily
+                            ? 'medication:${row.id}'
+                            : null,
                         doseOutcome: doses[MedicationDose.occurrenceId(medicine.id, date)]?.outcome,
                         done: doses.containsKey(
                           MedicationDose.occurrenceId(medicine.id, date),

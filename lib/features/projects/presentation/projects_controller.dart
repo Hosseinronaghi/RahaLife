@@ -25,6 +25,8 @@ class ProjectsNotifier extends StateNotifier<List<ProjectData>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -32,10 +34,9 @@ class ProjectsNotifier extends StateNotifier<List<ProjectData>> {
         entityType: _entityType,
         preferenceKeys: const ['projects.v1'],
       );
-      state = (await _repository.loadAll(
-        _entityType,
-      )).map(ProjectData.fromJson).toList(growable: false);
+      state = await _repository.loadTyped(_entityType, ProjectData.fromJson);
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -43,6 +44,9 @@ class ProjectsNotifier extends StateNotifier<List<ProjectData>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

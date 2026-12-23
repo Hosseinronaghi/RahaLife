@@ -27,6 +27,8 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -34,10 +36,9 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
         entityType: _entityType,
         preferenceKeys: const ['medications.v1'],
       );
-      state = (await _repository.loadAll(
-        _entityType,
-      )).map(MedicationPlan.fromJson).toList(growable: false);
+      state = await _repository.loadTyped(_entityType, MedicationPlan.fromJson);
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -45,6 +46,9 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

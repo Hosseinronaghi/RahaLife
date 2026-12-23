@@ -31,6 +31,8 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -46,11 +48,8 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           'finance.transactions.v1',
         ],
       );
-      var accounts = (await _repository.loadAll(
-        _accountEntityType,
-        includeArchived: true,
-      )).map(FinanceAccount.fromJson).toList();
-      if (accounts.isEmpty) {
+      var accounts = await _repository.loadTyped(_accountEntityType, FinanceAccount.fromJson, includeArchived: true);
+      if (accounts.isEmpty && !_repository.incomplete) {
         accounts = [const FinanceAccount(id: 'default-cash', name: 'Cash')];
         await _repository.replaceAll(
           _accountEntityType,
@@ -58,12 +57,11 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
         );
       }
       final transactions =
-          (await _repository.loadAll(
-              _transactionEntityType,
-            )).map(FinanceTransaction.fromJson).toList()
+          (await _repository.loadTyped(_transactionEntityType, FinanceTransaction.fromJson))
             ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
       state = FinanceState(accounts: accounts, transactions: transactions);
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -71,6 +69,9 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.atomic(() async {
       await _repository.replaceAll(
         _accountEntityType,

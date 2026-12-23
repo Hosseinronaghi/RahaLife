@@ -20,6 +20,27 @@ String publicReminderTitle(AgendaItem item, {required bool fa}) =>
       _ => item.title,
     };
 
+// Keep a single native repeating schedule per open-ended daily plan.
+// Dated courses stay finite. Prefer the next dose of each plan before
+// filling spare slots with later doses and non-medical reminders.
+List<AgendaItem> selectSchedules(List<AgendaItem> due) {
+  final unique = <String>{};
+  final first = <AgendaItem>[], later = <AgendaItem>[], other = <AgendaItem>[];
+  final plans = <String>{};
+  for (final item in due) {
+    if (item.type != 'medication') {
+      other.add(item);
+      continue;
+    }
+    final key = item.recurringKey;
+    if (key != null && !unique.add(key)) continue;
+    final id = key ?? item.key.substring(0, item.key.lastIndexOf(':') < 0
+        ? item.key.length : item.key.lastIndexOf(':'));
+    (plans.add(id) ? first : later).add(item);
+  }
+  return [...first, ...later, ...other];
+}
+
 class ReminderCoordinator {
   Timer? _timer;
   Future<void> _tail = Future<void>.value();
@@ -50,9 +71,11 @@ class ReminderCoordinator {
             )
             .toList()
           ..sort((a, b) => _fireTime(a).compareTo(_fireTime(b)));
+    final ordered = selectSchedules(due);
+    final selected = ordered.take(60);
     final requests = <String, String>{
-      for (final item in due.take(60))
-        item.key: sha256
+      for (final item in selected)
+        (item.recurringKey ?? item.key): sha256
             .convert(
               utf8.encode(
                 jsonEncode([
@@ -61,6 +84,8 @@ class ReminderCoordinator {
                   publicReminderTitle(item, fa: fa),
                   item.route,
                   item.plan.kind.name,
+                  item.plan.repeat.name,
+                  item.recurringKey,
                 ]),
               ),
             )
@@ -72,7 +97,7 @@ class ReminderCoordinator {
         ? <String, String?>{}
         : Map<String, String?>.from(jsonDecode(raw) as Map);
     final existingIds = await service.pendingIds();
-    final wantedItems = {for (final item in due.take(60)) item.key: item};
+    final wantedItems = {for (final item in selected) (item.recurringKey ?? item.key): item};
     await reconcileReminderSchedules(
       managed: managed,
       wanted: requests,
@@ -89,12 +114,17 @@ class ReminderCoordinator {
           title: publicReminderTitle(item, fa: fa),
           body: publicReminderTitle(item, fa: fa),
           eventDateTime: item.at,
-          plan: item.plan.copyWith(repeat: ReminderRepeat.none),
+          plan: item.recurringKey != null || item.type == 'finance_transaction'
+              ? item.plan
+              : item.plan.copyWith(repeat: ReminderRepeat.none),
           payload: 'route:${item.route}',
         );
       },
       cancel: service.cancelManaged,
     );
+    final missed = ordered.skip(60).where((e) => e.type == 'medication').toList()
+      ..sort((a, b) => _fireTime(a).compareTo(_fireTime(b)));
+    service.firstUnscheduledDose.value = missed.isEmpty ? null : _fireTime(missed.first);
     try {
       await _updateWidget(prefs, items);
     } catch (error) {

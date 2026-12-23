@@ -29,6 +29,8 @@ class HomeEntriesNotifier extends StateNotifier<List<HomeEntry>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -37,12 +39,11 @@ class HomeEntriesNotifier extends StateNotifier<List<HomeEntry>> {
         preferenceKeys: const ['home.entries.v1'],
       );
       final restored =
-          (await _repository.loadAll(
-              _entityType,
-            )).map(HomeEntry.fromJson).toList(growable: false)
+          (await _repository.loadTyped(_entityType, HomeEntry.fromJson))
             ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
       state = restored;
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
       // A malformed legacy record must not prevent the app from opening.
     }
@@ -51,6 +52,9 @@ class HomeEntriesNotifier extends StateNotifier<List<HomeEntry>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

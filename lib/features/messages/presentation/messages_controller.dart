@@ -25,6 +25,8 @@ class MessagesNotifier extends StateNotifier<List<LocalMessage>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -33,11 +35,10 @@ class MessagesNotifier extends StateNotifier<List<LocalMessage>> {
         preferenceKeys: const ['messages.local.v1'],
       );
       state =
-          (await _repository.loadAll(
-              _entityType,
-            )).map(LocalMessage.fromJson).toList(growable: false)
+          (await _repository.loadTyped(_entityType, LocalMessage.fromJson))
             ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -45,6 +46,9 @@ class MessagesNotifier extends StateNotifier<List<LocalMessage>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

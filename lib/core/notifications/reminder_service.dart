@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'reminder_models.dart';
 
 class ReminderService {
+  final firstUnscheduledDose = ValueNotifier<DateTime?>(null);
   final lastError = ValueNotifier<String?>(null);
   ReminderService._();
 
@@ -182,19 +183,36 @@ class ReminderService {
       ),
     );
 
-    try {
-      await _plugin.zonedSchedule(
+    Future<void> register(AndroidScheduleMode mode) =>
+        _plugin.zonedSchedule(
         notificationId(key),
         title,
         body,
         tz.TZDateTime.from(scheduledAt, tz.local),
         details,
-        androidScheduleMode: isAlarm
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: mode,
         payload: payload,
         matchDateTimeComponents: _components(plan.repeat),
       );
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null && await android.areNotificationsEnabled() == false) {
+        lastError.value = 'اعلان‌ها خاموش‌اند / Notifications disabled';
+        return false;
+      }
+      if (isAlarm) {
+        try {
+          if (android == null || await android.canScheduleExactNotifications() == true) {
+            await register(AndroidScheduleMode.exactAllowWhileIdle);
+            return true;
+          }
+        } catch (_) {
+          // Permission may have changed between the check and registration.
+        }
+        lastError.value = 'زمان هشدار تقریبی است / Alarm timing is approximate';
+      }
+      await register(AndroidScheduleMode.inexactAllowWhileIdle);
       return true;
     } catch (error, stackTrace) {
       lastError.value = 'Reminder scheduling failed: $error';

@@ -4,6 +4,8 @@ import 'database_connection.dart';
 
 part 'app_database.g.dart';
 
+const currentSchema = 8;
+
 @DataClassName('CategoryRow')
 class Categories extends Table {
   TextColumn get id => text()();
@@ -584,7 +586,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => currentSchema;
 
   Future<void> _createSyncQuarantine() => customStatement(
     'CREATE TABLE IF NOT EXISTS sync_quarantine ('

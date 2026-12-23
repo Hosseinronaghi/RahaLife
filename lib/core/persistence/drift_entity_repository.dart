@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'write_status.dart';
 import 'package:drift/drift.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -42,6 +43,45 @@ class DriftEntityRepository {
       rethrow;
     }
   });
+
+  // Quarantine is non-destructive. The source rows stay in SQLite, and
+  // a partial snapshot never becomes a new baseline for bulk replacement.
+  final _blockedTypes = <String, Set<String>>{};
+  bool get incomplete => _blockedTypes.isNotEmpty;
+
+  Future<List<T>> loadTyped<T>(
+    String type,
+    T Function(Map<String, Object?>) decode, {
+    bool includeArchived = false,
+  }) async {
+    final invalid = _blockedTypes[type] = <String>{};
+    final rows = await (db.select(db.entityDocuments)
+      ..where((r) => r.entityType.equals(type) & r.deletedAt.isNull())
+      ..orderBy([(r) => OrderingTerm.asc(r.createdAt)])).get();
+    final baseline = <String, Map<String, Object?>>{};
+    final good = <T>[];
+    for (final row in rows) {
+      try {
+        final map = Map<String, Object?>.from(jsonDecode(row.payloadJson) as Map);
+        if (row.id.isEmpty || map['id'] != row.id) {
+          throw const FormatException('Inconsistent identity');
+        }
+        if (!includeArchived && map['archived'] == true) continue;
+        final clean = _copy(map);
+        good.add(decode(map));
+        baseline[row.id] = clean;
+      } catch (_) {
+        invalid.add(row.id);
+      }
+    }
+    if (invalid.isEmpty) {
+      _observed[type] = baseline;
+      _blockedTypes.remove(type);
+    } else {
+      WriteStatus.report('بارگذاری ناقص است. ذخیره متوقف شد. / Read only ($type, ${invalid.length})');
+    }
+    return good;
+  }
 
   Future<List<Map<String, Object?>>> loadAll(
     String type, {
@@ -122,6 +162,9 @@ class DriftEntityRepository {
     String type,
     Iterable<Map<String, Object?>> payloads,
   ) {
+    if (incomplete) {
+      return Future.error(StateError('Incomplete data. Reload before saving.'));
+    }
     final next = <String, Map<String, Object?>>{};
     for (final item in payloads) {
       final id = item['id']?.toString();
@@ -136,6 +179,7 @@ class DriftEntityRepository {
     String? attempted;
     return db
         .transaction(() async {
+          if (incomplete) throw StateError('Incomplete edit baseline');
           // A queued save must diff against the last successful transaction.
           // An earlier optimistic save may have failed while this one waited.
           previous = _observed[type] ?? {};

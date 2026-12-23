@@ -25,6 +25,8 @@ class NotesNotifier extends StateNotifier<List<RichNote>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -32,11 +34,9 @@ class NotesNotifier extends StateNotifier<List<RichNote>> {
         entityType: _entityType,
         preferenceKeys: const ['notes.rich.v1'],
       );
-      state = (await _repository.loadAll(
-        _entityType,
-        includeArchived: true,
-      )).map(RichNote.fromJson).toList(growable: false)..sort(_sortNotes);
+      state = (await _repository.loadTyped(_entityType, RichNote.fromJson, includeArchived: true))..sort(_sortNotes);
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -49,6 +49,9 @@ class NotesNotifier extends StateNotifier<List<RichNote>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

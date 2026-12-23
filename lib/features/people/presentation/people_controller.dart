@@ -25,6 +25,8 @@ class PeopleNotifier extends StateNotifier<List<Person>> {
   final bool persistenceEnabled;
   final DriftEntityRepository _repository;
 
+  bool _loadFailed = false;
+
   Future<void> _load() async {
     try {
       await _repository.migrateLegacyList(
@@ -33,9 +35,10 @@ class PeopleNotifier extends StateNotifier<List<Person>> {
         preferenceKeys: const ['people.v1'],
       );
       state =
-          (await _repository.loadAll(_entityType)).map(Person.fromJson).toList()
+          (await _repository.loadTyped(_entityType, Person.fromJson))
             ..sort((a, b) => a.name.compareTo(b.name));
     } catch (error) {
+      _loadFailed = true;
       WriteStatus.report(error);
     }
   }
@@ -43,6 +46,9 @@ class PeopleNotifier extends StateNotifier<List<Person>> {
   Future<void> _persist() async {
     if (!persistenceEnabled) return;
     await _ready;
+    if (_loadFailed || _repository.incomplete) {
+      throw StateError('بارگذاری ناقص است. / Reload before editing.');
+    }
     await _repository.replaceAll(
       _entityType,
       state.map((item) => item.toJson()),

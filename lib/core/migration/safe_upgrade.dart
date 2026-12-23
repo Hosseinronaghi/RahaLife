@@ -31,6 +31,7 @@ class SafeUpgradeCoordinator {
   /// v0.7 opens/migrates the database. The snapshot is intentionally kept after
   /// a successful migration so a damaged prerelease can still be recovered.
   static Future<void> prepare() async {
+    await createNativeDatabaseSafetyCopy();
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_snapshotMarker) == true) return;
 
@@ -39,8 +40,9 @@ class SafeUpgradeCoordinator {
       final value = prefs.get(key);
       if (value != null) recovery[key] = value;
     }
-    await prefs.setString(_recoveryPreferenceKey, jsonEncode(recovery));
-    await createNativeDatabaseSafetyCopy();
+    if (!await prefs.setString(_recoveryPreferenceKey, jsonEncode(recovery))) {
+      throw StateError('Unable to secure legacy data');
+    }
     await prefs.setBool(_snapshotMarker, true);
   }
 }

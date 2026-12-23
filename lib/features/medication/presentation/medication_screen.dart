@@ -37,6 +37,34 @@ class _MedicationScreenState extends ConsumerState<MedicationScreen> {
         title: Text(l10n.medication),
         actions: [
           IconButton(
+            tooltip: locale.languageCode == 'fa' ? 'وضعیت یادآوری' : 'Reminder status',
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () async {
+              final service = ReminderService.instance;
+              final fa = locale.languageCode == 'fa';
+              final gap = service.firstUnscheduledDose.value;
+              await showDialog<void>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: Text(fa ? 'وضعیت یادآوری' : 'Reminder status'),
+                  content: Text([
+                    ?service.lastError.value,
+                    if (gap != null) fa ? 'اولین نوبت خارج از ظرفیت $gap' : 'First dose outside capacity $gap',
+                    if (gap == null) fa ? 'وضعیت را با اعلان آزمایشی بررسی کنید.' : 'Use a test notification to verify delivery.',
+                  ].join('\n')),
+                  actions: [
+                    TextButton(onPressed: () async {
+                      if (await service.requestPermissions()) {
+                        await service.showTest(title: 'Raha Life', body: fa ? 'آزمون یادآوری' : 'Reminder test');
+                      }
+                      if (c.mounted) Navigator.pop(c);
+                    }, child: Text(fa ? 'بررسی مجوز و آزمون' : 'Permissions and test')),
+                  ],
+                ),
+              );
+            },
+          ),
+          IconButton(
             tooltip: locale.languageCode == 'fa'
                 ? 'ویرایش و بازیابی'
                 : 'Edit / Restore',
@@ -627,7 +655,7 @@ Future<void> showMedicationForm(
                           context: context,
                           firstDate: startDate,
                           lastDate: DateTime(2120),
-                          initialDate: endDate ?? startDate,
+                          initialDate: endDate == null || endDate!.isBefore(startDate) ? startDate : endDate!,
                         );
                         if (selected != null) {
                           setState(() => endDate = selected);
@@ -680,6 +708,16 @@ Future<void> showMedicationForm(
                   FilledButton(
                     onPressed: () async {
                       if (!(formKey.currentState?.validate() ?? false)) return;
+                      final length = int.tryParse(toEnglishDigits(days.text));
+                      if ((courseType == MedicationCourseType.fixedDays &&
+                           (length == null || length < 1 || length > 36500)) ||
+                          (courseType == MedicationCourseType.fixedDate &&
+                           (endDate == null || endDate!.isBefore(startDate)))) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(lang == 'fa' ? 'مدت یا پایان دوره را درست وارد کنید.' : 'Check course length or end date.'),
+                        ));
+                        return;
+                      }
                       final timeText =
                           '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
                       final plan = ref
@@ -697,10 +735,8 @@ Future<void> showMedicationForm(
                             time: timeText,
                             courseType: courseType,
                             startDate: startDate,
-                            endDate: endDate,
-                            courseDays: int.tryParse(
-                              toEnglishDigits(days.text),
-                            ),
+                            endDate: courseType == MedicationCourseType.fixedDate ? endDate : null,
+                            courseDays: courseType == MedicationCourseType.fixedDays ? length : null,
                             instructions: instructions.text,
                             stock: double.tryParse(toEnglishDigits(stock.text)),
                             reminder: reminder,
