@@ -1,3 +1,4 @@
+import '../../../core/native/core.dart';
 import '../../../core/notifications/reminder_models.dart';
 
 enum MedicationForm {
@@ -119,7 +120,9 @@ class MedicationPlan {
     final first = once || start.isAfter(today) ? start : today;
     for (var i = 0; i < (once ? 1 : 31); i++) {
       final day = first.add(Duration(days: i));
-      if (day.difference(start).inDays % everyDays != 0) continue;
+      final elapsed = day.difference(start).inDays;
+      final due = evaluate(3, elapsed, everyDays);
+      if (due == null ? elapsed % everyDays != 0 : due == 0) continue;
       for (final value in times) {
         final parts = value.split(':');
         if (parts.length != 2) throw const FormatException('Invalid time');

@@ -187,16 +187,23 @@ class HomeEntry {
     final recorded = completedDates.toSet();
     var days = 0, streak = 0, scheduled = 0;
     var consecutive = true;
+    var dueMask = 0, doneMask = 0;
     for (var i = 0; i < 30; i++) {
       final day = DateTime(today.year, today.month, today.day - i);
       if (!occursOn(day)) continue;
+      dueMask |= 1 << i;
       scheduled++;
       if (recorded.contains(dayKey(day))) {
+        doneMask |= 1 << i;
         days++;
         if (consecutive) streak++;
       } else if (i > 0) {
         consecutive = false;
       }
+    }
+    final packed = evaluate(2, dueMask, doneMask);
+    if (packed != null) {
+      return (days: packed & 63, streak: (packed >> 6) & 63, scheduled: packed >> 12);
     }
     return (days: days, streak: streak, scheduled: scheduled);
   }
