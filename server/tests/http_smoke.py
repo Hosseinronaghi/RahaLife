@@ -67,6 +67,14 @@ def main():
     page2=request('/v1/sync/pull?cursor='+page1['nextCursor']+'&deviceId=reader',token=ct)
     assert len(page2['changes'])==1 and not page2['hasMore']
     assert {x['changeId'] for x in page1['changes']+page2['changes']}==expected
+    if os.environ.get('RAHA_MAX_SYNC_HISTORY_BYTES')=='10485760':
+        small = change('d3', {'d3':1}, 'standalone')
+        large = change('d4', {'d4':1}, 'too large')
+        large['entityId'] = 'overflow'
+        large['payload'] = {'id':'overflow','data':'z'*(3*1024*1024)}
+        request('/v1/sync/push',{'deviceId':'d3','changes':[small,large]},ct,status=507)
+        assert not request('/v1/sync/pull?cursor='+page2['nextCursor']+'&deviceId=reader',token=ct)['changes']
+        print('PASS history quota rolls back an entire push')
     rotated=request('/v1/account/rotate',{},at)['token']
     request('/health',token=at,status=401)
     assert request('/health',token=rotated)['syncAccountId']==health_a['syncAccountId']
@@ -75,5 +83,32 @@ def main():
     request('/health',token=rotated,status=401)
     request('/health',token=other_session,status=401)
     assert request('/health',token=bt)['protocolVersion']==3
+    password = 'disposable-test-password'
+    def login(pw, status=200):
+        return request('/v1/account/login',{'username':a,'password':pw},status=status)
+    x,y = login(password)['token'], login(password)['token']
+    path = '/v1/account/sessions'
+    sessions = request(path,token=x)['sessions']
+    assert len(sessions)==2 and sum(item['current'] for item in sessions)==1
+    assert all(set(item)=={'current','id','expiresAt'} for item in sessions)
+    other = next(item['id'] for item in sessions if not item['current'])
+    request('/health',token=other,status=401)
+    revoke = '/v1/account/revoke-session'
+    foreign = request(path,token=bt)['sessions'][0]['id']
+    request(revoke,{'sessionId':foreign,'currentPassword':password},x,status=404)
+    request(revoke,{'sessionId':other,'currentPassword':'wrong'},x,status=403)
+    request('/health',token=y)
+    request(revoke,{'sessionId':other,'currentPassword':password},x)
+    request('/health',token=y,status=401)
+    assert len(request(path,token=x)['sessions'])==1
+    new_password = 'new-disposable-password'
+    update = '/v1/account/change-password'
+    request(update,{'currentPassword':'wrong','newPassword':new_password},x,status=403)
+    request(update,{'currentPassword':password,'newPassword':new_password},x)
+    request('/health',token=x,status=401)
+    login(password,401)
+    assert login(new_password)['accountId']==aid
+    request('/health',token=bt)
+    print('PASS session listing, cross-account isolation, revocation and password change')
     print('PASS parallel pushes, byte-bounded pull, stable account identity, selective pull, account isolation, exact retry ACK, causal conflict, friendship, message deduplication, share permissions, CAS, revocation, session rotation, logout-all')
 if __name__=='__main__':main()

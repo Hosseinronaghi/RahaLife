@@ -51,3 +51,18 @@ HSTS is emitted for direct HTTPS. On a TLS-terminating reverse proxy, configure 
 ## dev.5 upgrade notes
 
 Keep the existing database and backup storage. For an existing installation, check whether `idx_sync_owner_cursor` already exists before applying `upgrade_v0.10-dev5.sql`. It is optional for correctness and improves cursor reads. Run it once on a backed-up database. PHP now uses a MySQL/MariaDB session lock per account during each push transaction; deploy the matching PHP files together. Browser clients must configure their exact allowed origins. Local PHP/MariaDB validation does not replace a staging test on your actual hosting.
+
+## Android 1.0 service update
+
+The optional API update uses the existing protocol 3 schema and does not change the APK. It adds server operations. The mobile UI does not yet expose these new controls.
+
+- Authenticated GET `/v1/account/sessions` returns opaque session handles, current-session markers and expiry timestamps. A handle cannot authenticate.
+- POST `/v1/account/revoke-session` requires `sessionId` for another session and `currentPassword`. For the active session use logout.
+- POST `/v1/account/change-password` requires `currentPassword` and `newPassword` and revokes every login, including the caller. It does not rotate backup or workspace keys.
+- Set `max_sync_history_bytes` or `RAHA_MAX_SYNC_HISTORY_BYTES` for a per-account history payload budget. Zero retains the old unlimited policy. An over-budget push rolls back with HTTP 507. No history is silently pruned. Keep enough disk space for database and backup overhead. The check scans a single owner's history with quotas enabled.
+
+### Offline administrator operations
+
+Keep `account-maintenance.php` outside the web root. Verify account ownership independently. Run `php account-maintenance.php inspect ACCOUNT_ID` and review all affected row counts. Use the immutable 32-character ID. No shared-token personal workspace is eligible. Stop all API writers and confirm authorization first. A password reset revokes sessions. An irreversible purge removes the account, its remote history, shared records and messages involving that user, and its managed server archives. Other devices, exported copies and external database snapshots remain independent.
+
+Set `RAHA_MAINTENANCE_OFFLINE=yes` only during that maintenance window. Pass the chosen mode and ID as arguments, then repeat the exact mode and ID joined by a hyphen as a final confirmation argument. For reset, pipe the new password on standard input from a secret manager. For purge, inspect any preexisting `.retired-ACCOUNT_ID` directory first. If an interruption left the account intact and its original directory missing, restore the staged directory before resuming service. If the account was removed, confirm the matching ID before final cleanup. No automatic deletion runs on a timer.

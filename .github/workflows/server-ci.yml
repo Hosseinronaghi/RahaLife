@@ -24,6 +24,7 @@ jobs:
       RAHA_DB_USER: root
       RAHA_DB_PASSWORD: test-only-password
       RAHA_REGISTRATION_CODE: ci-disposable-invitation
+      RAHA_MAX_SYNC_HISTORY_BYTES: 10485760
     steps:
       - uses: actions/checkout@v5
       - name: PHP runtime
@@ -31,6 +32,7 @@ jobs:
         with:
           php-version: '8.3'
           extensions: pdo_mysql
+      - run: find server/shared-hosting -name "*.php" -print0 | xargs -0 -n1 php -l
       - run: php server/tests/security_test.php
       - run: php server/tests/password_test.php
       - run: php server/tests/protocol_test.php

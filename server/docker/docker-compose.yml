@@ -19,7 +19,7 @@ services:
     depends_on:
       - db
     ports:
-      - "${RAHA_HTTP_PORT:-8080}:80"
+      - "127.0.0.1:${RAHA_HTTP_PORT:-8080}:80"
     environment:
       RAHA_DB_DSN: mysql:host=db;dbname=raha_sync;charset=utf8mb4
       RAHA_DB_USER: raha_sync
@@ -28,6 +28,7 @@ services:
       RAHA_API_TOKEN: ${RAHA_API_TOKEN}
       RAHA_STORAGE_DIR: /var/lib/raha-sync
       RAHA_CORS_ORIGIN: "${RAHA_CORS_ORIGIN:-}"
+      RAHA_MAX_SYNC_HISTORY_BYTES: ${RAHA_MAX_SYNC_HISTORY_BYTES:-0}
       RAHA_KEEP_BACKUP_VERSIONS: ${RAHA_KEEP_BACKUP_VERSIONS:-7}
     volumes:
       - raha_storage:/var/lib/raha-sync

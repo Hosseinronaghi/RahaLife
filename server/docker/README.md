@@ -17,3 +17,7 @@ Put a TLS reverse proxy (Caddy, Nginx, Traefik, NAS proxy) in front of port 8080
 The bundled server implements sync protocol 2: cursor-based incremental pull, exact `changeId` acknowledgements for idempotent push retries, tombstones and explicit conflict reporting. A new Docker deployment creates the current schema automatically.
 
 If you are reusing a MySQL data volume created by the v0.6 image, back it up and apply `server/shared-hosting/upgrade_v0.7.sql` once before using v0.7 clients. The client sends only record changes after the initial seed; encrypted backup snapshots remain a separate recovery channel.
+
+## 1.0
+
+New deployments bind the HTTP port to loopback. Terminate TLS at a local reverse proxy and verify public HTTPS before connecting a device. Existing remote clients that previously used an exposed HTTP port need the HTTPS address. A sample Caddy site is in `Caddyfile.example`. The current protocol is 3. See the shared hosting guide for account controls and optional history limits.

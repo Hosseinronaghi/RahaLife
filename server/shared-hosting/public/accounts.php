@@ -28,8 +28,14 @@ function accountRoute(array $config, string $path, string $method): ?string {
             $id=bin2hex(random_bytes(16));
             try{$db->prepare('INSERT INTO raha_users(id,username,password_hash) VALUES(?,?,?)')->execute([$id,$username,rahaPasswordHash($password)]);}catch(PDOException $e){respond(409,['error'=>'username_unavailable']);}
         }else{
-            $q=$db->prepare('SELECT id,password_hash FROM raha_users WHERE username=?');$q->execute([$username]);$user=$q->fetch();
-            if(!$user || !rahaPasswordVerify($password,$user['password_hash']))respond(401,['error'=>'invalid_credentials']);
+            // Serialize sign-in against password changes. A successful old
+            // password check must never issue a session after revocation.
+            $db->beginTransaction();
+            $q=$db->prepare('SELECT id,password_hash FROM raha_users WHERE username=? FOR UPDATE');$q->execute([$username]);$user=$q->fetch();
+            if(!$user || !rahaPasswordVerify($password,$user['password_hash'])) {
+                $db->rollBack();
+                respond(401,['error'=>'invalid_credentials']);
+            }
             $id=$user['id'];
             if(rahaPasswordCanUpgrade($password,$user['password_hash'])) {
                 $db->prepare('UPDATE raha_users SET password_hash=? WHERE id=? AND password_hash=?')->execute([rahaPasswordHash($password),$id,$user['password_hash']]);
@@ -38,6 +44,7 @@ function accountRoute(array $config, string $path, string $method): ?string {
         $token=bin2hex(random_bytes(32));
         $days=max(1,min(30,(int)($config['session_days']??7)));
         $db->prepare('INSERT INTO raha_sessions(token_hash,account_id,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL ? DAY))')->execute([hash('sha256',$token),$id,$days]);
+        if ($db->inTransaction()) $db->commit();
         $db->exec('DELETE FROM raha_sessions WHERE expires_at<NOW()');
         respond(200,['ok'=>true,'accountId'=>$id,'username'=>$username,'token'=>$token]);
     }

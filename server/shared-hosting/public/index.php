@@ -23,6 +23,7 @@ function loadConfig(): array
         'api_token' => getenv('RAHA_API_TOKEN') ?: '',
         'storage_dir' => getenv('RAHA_STORAGE_DIR') ?: dirname(__DIR__) . '/storage',
         'max_backup_bytes' => (int) (getenv('RAHA_MAX_BACKUP_BYTES') ?: 268435456),
+        'max_sync_history_bytes' => (int)(getenv('RAHA_MAX_SYNC_HISTORY_BYTES') ?: 0),
         'keep_backup_versions' => (int) (getenv('RAHA_KEEP_BACKUP_VERSIONS') ?: 7),
         'cors_origin' => getenv('RAHA_CORS_ORIGIN') ?: '',
     ];
@@ -66,12 +67,14 @@ function bearerToken(): string
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 require __DIR__ . '/accounts.php';
+require __DIR__ . '/session_controls.php';
 require __DIR__ . '/protocol.php';
 require __DIR__ . '/backup_store.php';
 $expectedToken = (string)($config['api_token'] ?? '');
 $scopeId = ($expectedToken !== '' && $expectedToken !== 'CHANGE_TO_A_LONG_RANDOM_TOKEN' && hash_equals($expectedToken,bearerToken())) ? 'personal' : accountRoute($config,$path,$method);
 if(!$scopeId)respond(401,['error'=>'unauthorized']);
 if (!rahaRateAllowed($rateDirectory, 'api-account:'.$scopeId, max(1,(int)($config['account_requests_per_minute']??240)),60)) { header('Retry-After: 60'); respond(429,['error'=>'try_later']); }
+sessionControls($config,$path,$method,$scopeId);
 collaborationRoute($config,$path,$method,$scopeId);
 
 function routeEndsWith(string $path, string $route): bool
@@ -267,6 +270,14 @@ if (routeEndsWith($path, '/v1/sync/push') && $method === 'POST') {
     }
     try {
         $db->beginTransaction();
+        $maxBytes = (int)($config['max_sync_history_bytes'] ?? 0);
+        $used = 0;
+        if ($maxBytes > 0) {
+            $size = $db->prepare('SELECT COALESCE(SUM(OCTET_LENGTH(payload_json)),0)
+                FROM sync_changes WHERE owner_id=?');
+            $size->execute([$scopeId]);
+            $used = (int)$size->fetchColumn();
+        }
         foreach ($rawChanges as $rawChange) {
             if (!is_array($rawChange)) {
                 continue;
@@ -334,6 +345,12 @@ if (routeEndsWith($path, '/v1/sync/push') && $method === 'POST') {
                 $change['changeId'],
                 ...$entityValues,
             ];
+            $used += strlen($payloadJson);
+            if ($maxBytes > 0 && $used > $maxBytes) {
+                $db->rollBack();
+                $db->prepare('DO RELEASE_LOCK(?)')->execute([$lockName]);
+                respond(507, ['ok'=>false, 'error'=>'sync_history_quota']);
+            }
             $upsertEntity->execute($entityValues);
             $insertChange->execute($changeValues);
             $accepted[] = $change['changeId'];
