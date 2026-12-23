@@ -1,3 +1,4 @@
+import '../../../core/native/search.dart';
 import '../../../core/widgets/module_band.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,8 +27,8 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     final allItems = ref
         .watch(notesProvider)
         .where((item) => item.archived == archived &&
-            (query.isEmpty || item.title.toLowerCase().contains(query) ||
-              item.plainText.toLowerCase().contains(query)))
+            (query.isEmpty || searchKey(item.title).contains(query) ||
+              searchKey(item.plainText).contains(query)))
         .toList();
     final projects = {
       for (final project in ref.watch(projectsProvider)) project.id: project,
@@ -73,7 +74,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                 decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
                   hintText: Localizations.localeOf(context).languageCode == 'fa'
                     ? 'جست‌وجو در این بخش' : 'Search this section'),
-                onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+                onChanged: (value) => setState(() => query = searchKey(value)),
               )),
           ModuleBand(
             Area.notes,

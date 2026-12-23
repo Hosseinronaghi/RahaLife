@@ -280,7 +280,7 @@ class LocalBackupService {
       'database': databaseBytes == null ? null : base64Encode(databaseBytes),
     };
     final sink = _ArchiveSink(maxBackupBytes - 1024);
-    JsonUtf8Encoder(bufferSize: 65536).startChunkedConversion(sink)
+    JsonUtf8Encoder(null, null, 65536).startChunkedConversion(sink)
       ..add(payload)
       ..close();
     final clearBytes = sink.bytes.takeBytes();

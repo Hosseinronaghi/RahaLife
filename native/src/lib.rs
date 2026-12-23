@@ -31,6 +31,16 @@ pub extern "C" fn raha_eval(op: i32, a: i32, b: i32, c: i32, d: i32) -> i32 {
             let end = (a as i64 + b as i64).min(c as i64 + d as i64);
             (end - a.max(c) as i64).max(0) as i32
         }
+        // Canonicalize Persian, Arabic and Latin search variants only.
+        7 => match a {
+            0x064a | 0x0649 => 0x06cc,
+            0x0643 => 0x06a9,
+            0x0660..=0x0669 => a - 0x0660 + 48,
+            0x06f0..=0x06f9 => a - 0x06f0 + 48,
+            0x200c => 32,
+            0x0640 | 0x064b..=0x065f => 0,
+            _ => a,
+        },
         _ => -1,
     }
 }

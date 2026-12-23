@@ -1,6 +1,11 @@
+import 'package:raha_life/core/native/search.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raha_life/core/native/core.dart';
 void main() {
+  test('search ignores script variants, marks, spaces and digit sets', () {
+    expect(searchKey('  كِتاب‌های ۱۲٣  '), searchKey('کتاب هاي 123'));
+    expect(searchKey('ABC 😀'), 'abc 😀');
+  });
   test('native contract and safe legacy fallback', () {
     if (const bool.fromEnvironment('EXPECT_RUST')) {
       expect(rustAvailable, isTrue);

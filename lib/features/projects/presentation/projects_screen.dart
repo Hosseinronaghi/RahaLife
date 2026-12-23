@@ -1,3 +1,4 @@
+import '../../../core/native/search.dart';
 import '../domain/project.dart';
 import '../../../core/widgets/module_band.dart';
 import 'package:flutter/material.dart';
@@ -24,8 +25,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final allItems = ref.watch(projectsProvider).where((p) =>
-      query.isEmpty || p.title.toLowerCase().contains(query) ||
-      (p.description ?? '').toLowerCase().contains(query)).toList();
+      query.isEmpty || searchKey(p.title).contains(query) ||
+      searchKey((p.description ?? '')).contains(query)).toList();
     final matching = allItems
         .where((item) => item.status == ProjectStatus.active)
         .toList(growable: false);
@@ -49,7 +50,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
                   hintText: Localizations.localeOf(context).languageCode == 'fa'
                     ? 'جست‌وجو در این بخش' : 'Search this section'),
-                onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+                onChanged: (value) => setState(() => query = searchKey(value)),
               )),
           ModuleBand(
             Area.projects,
