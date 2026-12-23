@@ -90,6 +90,10 @@ jobs:
               fi
               RAHA_FIXTURE_PHASE="$project" flutter test test/previous_archive_test.dart
               build_code=()
+              if [[ "$project" == candidate ]]; then
+                python3 tool/instrument_disposable_upgrade.py
+                build_code=(--target lib/emulator_upgrade.dart)
+              fi
               # The previously distributed x86_64 APK had the highest ABI code.
               if [[ "$project" == baseline && "${{ matrix.baseline }}" == d6c7838* ]]; then build_code=(--build-number=4021); fi
               flutter build apk --debug --dart-define=REQUIRE_RAHA_CORE=true --target-platform android-x64 "${build_code[@]}"
@@ -133,5 +137,6 @@ jobs:
       - name: Show test device diagnostics
         if: failure()
         run: |
+          adb logcat -d -s flutter | grep RAHA_FIXTURE || true
           tail -100 "$RUNNER_TEMP/raha-emulator.log" || true
           if command -v adb >/dev/null; then timeout 20 adb logcat -d -b crash -t 100 || true; fi

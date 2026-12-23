@@ -11,7 +11,6 @@ import sys
 import tempfile
 import time
 import uuid
-import xml.etree.ElementTree as ET
 
 
 def command(*args, **kwargs):
@@ -196,14 +195,10 @@ def main():
     # reminder registration to generate fresh proof on both cold starts.
     for initial in (True, False):
         adb('shell', 'am', 'force-stop', new_app)
-        xml = ET.fromstring(preferences())
-        for element in list(xml):
-            if element.get('name', '').endswith(('reminders.refill.ready', 'reminders.lastRefill')):
-                xml.remove(element)
-        if initial:
-            ET.SubElement(xml, 'boolean', name='flutter.local.database.encrypt.next', value='true')
-        adb('shell', '-T', f'run-as {new_app} sh -c "cat > shared_prefs/FlutterSharedPreferences.xml"',
-            input=ET.tostring(xml, encoding='utf-8'))
+        folder = db_path.rsplit('/', 1)[0]
+        adb('shell', 'run-as', new_app, 'rm', '-f', folder + '/probe-result')
+        adb('shell', '-T', f'run-as {new_app} sh -c "cat > {folder}/upgrade-probe"',
+            input=b'encrypt' if initial else b'reopen')
         launch(new_app)
         for _ in range(90):
             prefs = preferences()
@@ -211,7 +206,18 @@ def main():
                 break
             time.sleep(1)
         else:
+            print('Requested:', 'local.database.encrypt.next' in prefs,
+                  'Enabled:', 'local.database.encrypted' in prefs,
+                  'Refill:', 'reminders.refill.ready' in prefs)
             raise RuntimeError('Encrypted cold start did not finish')
+        result = json.loads(output('exec-out', 'run-as', new_app, 'cat', folder + '/probe-result'))
+        actual = {(kind, row['id']): row for kind, row in result}
+        assert len(actual) == 5
+        assert actual['rich_note', marker] == json.loads(payload)
+        assert actual['medication_plan', marker + '-plan'] == json.loads(plan)
+        for kind, row in documents:
+            assert actual[kind, row['id']] == row
+        adb('shell', 'run-as', new_app, 'rm', '-f', folder + '/probe-result')
         data = adb('exec-out', 'run-as', new_app, 'cat', db_path, stdout=subprocess.PIPE)
         assert len(data) >= 512 and not data.startswith(b'SQLite format 3')
         assert marker.encode() not in data
