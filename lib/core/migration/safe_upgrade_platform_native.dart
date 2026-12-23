@@ -16,6 +16,10 @@ Future<void> snapshotBeforeUpgrade(File source, int target) async {
     final old = db.select('PRAGMA user_version').single.values.first as int;
     if (old > target) throw StateError('A newer app is required');
     if (old == target) return;
+    final healthy = db.select('PRAGMA quick_check(1)');
+    if (healthy.length != 1 || healthy.single.values.first != 'ok') {
+      throw StateError('Database check failed. Original retained.');
+    }
     final destination = File('${source.path}.pre-$old-to-$target.bak');
     final temp = File('${destination.path}.partial');
     if (await temp.exists()) await temp.delete();

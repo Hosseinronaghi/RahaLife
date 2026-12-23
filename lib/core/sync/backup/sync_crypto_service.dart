@@ -33,7 +33,9 @@ class SyncCryptoService {
   Future<SecretKey> _getOrCreateMasterKey() async {
     final existing = await _storage.read(key: _masterKeyStorageKey);
     if (existing != null && existing.isNotEmpty) {
-      return SecretKey(base64Url.decode(existing));
+      final bytes = base64Url.decode(existing);
+      if (bytes.length != 32) throw const FormatException('Invalid stored key');
+      return SecretKey(bytes);
     }
     final key = await _cipher.newSecretKey();
     final bytes = await key.extractBytes();
@@ -41,6 +43,10 @@ class SyncCryptoService {
       key: _masterKeyStorageKey,
       value: base64UrlEncode(bytes),
     );
+    final persisted = await _storage.read(key: _masterKeyStorageKey);
+    if (persisted != base64UrlEncode(bytes)) {
+      throw StateError('Unable to verify saved recovery key');
+    }
     return key;
   }
 
