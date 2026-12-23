@@ -1,3 +1,6 @@
+import 'dart:convert';
+import '../../../core/database/database_provider.dart';
+import '../domain/medication_dose.dart';
 import '../../../core/persistence/write_status.dart';
 
 import 'dart:async';
@@ -60,6 +63,10 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
     required MedicationForm form,
     required String dosage,
     required String time,
+    MedicationPlan? previous,
+    List<String> extraTimes = const [],
+    int everyDays = 1,
+    double? unitsPerDose,
     String? genericName,
     String? brandName,
     String? therapeuticGroup,
@@ -76,8 +83,15 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
       repeat: ReminderRepeat.daily,
     ),
   }) {
+    if (previous != null && !state.contains(previous)) {
+      throw StateError('Medication changed; reload before editing');
+    }
     final plan = MedicationPlan(
-      id: _uuid.v4(),
+      id: previous?.id ?? _uuid.v4(),
+      active: previous?.active ?? true,
+      extraTimes: extraTimes,
+      everyDays: everyDays,
+      unitsPerDose: unitsPerDose,
       name: name.trim(),
       form: form,
       dosage: dosage.trim(),
@@ -95,7 +109,7 @@ class MedicationNotifier extends StateNotifier<List<MedicationPlan>> {
       stock: stock,
       reminder: reminder,
     );
-    state = [...state, plan];
+    state = [for (final item in state) if (item.id != plan.id) item, plan];
     WriteStatus.track(_persist(), retry: _persist);
     return plan;
   }
@@ -129,3 +143,21 @@ final medicationProvider =
     StateNotifierProvider<MedicationNotifier, List<MedicationPlan>>(
       (ref) => MedicationNotifier(),
     );
+
+// A corrected or duplicated occurrence is counted only once, without
+// parsing any medication instructions or inferring dosage from free text.
+final inventoryProvider = StreamProvider<Map<String, double>>((ref) =>
+  (appDatabase.select(appDatabase.entityDocuments)
+    ..where((r) => r.entityType.equals('medication_dose') & r.deletedAt.isNull()))
+  .watch().map((rows) {
+    final used = <String, double>{};
+    for (final row in rows) {
+      final raw = jsonDecode(row.payloadJson) as Map<String, dynamic>;
+      if (raw['archived'] == true || raw['usedUnits'] == null) continue;
+      final dose = MedicationDose.fromJson(raw);
+      if (dose.outcome == DoseOutcome.taken) {
+        used[dose.planId] = (used[dose.planId] ?? 0) + (raw['usedUnits'] as num).toDouble();
+      }
+    }
+    return used;
+  }));

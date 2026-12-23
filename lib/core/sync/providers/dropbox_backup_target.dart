@@ -193,7 +193,8 @@ class DropboxBackupTarget implements BackupTarget {
       page = await _rpc('files/list_folder/continue', {'cursor': cursor});
     }
     if (latest == null) return null;
-    final size = latest['size'] as num;
+    final selected = latest;
+    final size = selected['size'] as num;
     if (size <= 0 || size > maxBytes) {
       throw StateError('dropbox_backup_size_limit');
     }
@@ -207,8 +208,8 @@ class DropboxBackupTarget implements BackupTarget {
           headers: {
             'Authorization': 'Bearer $bearer',
             'Dropbox-API-Arg': jsonEncode({
-              'path': latest['id'],
-              'rev': latest['rev'],
+              'path': selected['id'],
+              'rev': selected['rev'],
             }),
           },
           validateStatus: (s) => s == 200,

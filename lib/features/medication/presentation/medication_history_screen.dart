@@ -222,17 +222,20 @@ class _HistoryState extends State<MedicationHistoryScreen> {
       remindAt: remindAt,
       reason: note,
     );
+    final payload = dose.toJson();
+    final units = existing?['usedUnits'] ?? widget.plan.unitsPerDose;
+    if (units != null && outcome == DoseOutcome.taken) payload['usedUnits'] = units;
     try {
       await repository.db.transaction(() async {
         if (existing == null) {
           if (await repository.loadOne('medication_dose', id) != null) {
             throw StateError('Dose changed');
           }
-          await repository.upsert('medication_dose', dose.toJson());
+          await repository.upsert('medication_dose', payload);
         } else {
           await repository.updateFromSnapshot(
             'medication_dose',
-            dose.toJson(),
+            payload,
             existing,
           );
         }

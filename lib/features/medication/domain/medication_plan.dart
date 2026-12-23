@@ -20,6 +20,9 @@ class MedicationPlan {
     required this.form,
     required this.dosage,
     required this.time,
+    this.extraTimes = const [],
+    this.everyDays = 1,
+    this.unitsPerDose,
     this.genericName,
     this.brandName,
     this.therapeuticGroup,
@@ -47,6 +50,9 @@ class MedicationPlan {
     ),
     dosage: json['dosage']! as String,
     time: json['time']! as String,
+    extraTimes: (json['extraTimes'] as List? ?? const []).cast<String>().toList(),
+    everyDays: json['everyDays'] as int? ?? 1,
+    unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble(),
     genericName: json['genericName'] as String?,
     brandName: json['brandName'] as String?,
     therapeuticGroup: json['therapeuticGroup'] as String?,
@@ -80,6 +86,33 @@ class MedicationPlan {
   final MedicationForm form;
   final String dosage;
   final String time;
+  final List<String> extraTimes;
+  final int everyDays;
+  final double? unitsPerDose;
+  List<String> get times => {time, ...extraTimes}.toList()..sort();
+
+  Iterable<DateTime> scheduledTimes(DateTime now, DateTime created) sync* {
+    if (!active || courseType == MedicationCourseType.asNeeded) return;
+    if (everyDays < 1 || everyDays > 365) throw const FormatException('Invalid interval');
+    final anchor = startDate ?? created.toLocal();
+    final once = reminder.repeat == ReminderRepeat.none;
+    final start = DateTime.utc(anchor.year, anchor.month, anchor.day);
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final first = once || start.isAfter(today) ? start : today;
+    for (var i = 0; i < (once ? 1 : 31); i++) {
+      final day = first.add(Duration(days: i));
+      if (day.difference(start).inDays % everyDays != 0) continue;
+      for (final value in times) {
+        final parts = value.split(':');
+        if (parts.length != 2) throw const FormatException('Invalid time');
+        final h = int.parse(parts.first), m = int.parse(parts.last);
+        if (h < 0 || h > 23 || m < 0 || m > 59) throw const FormatException('Invalid time');
+        final date = DateTime(day.year, day.month, day.day, h, m);
+        if (isCourseFinished(date)) return;
+        yield date;
+      }
+    }
+  }
   final String? therapeuticGroup;
   final String? commonUse;
   final String? reasonForUse;
@@ -97,9 +130,8 @@ class MedicationPlan {
     if (courseType == MedicationCourseType.fixedDays &&
         startDate != null &&
         courseDays != null) {
-      return startDate!.add(
-        Duration(days: courseDays! > 0 ? courseDays! - 1 : 0),
-      );
+      return DateTime(startDate!.year, startDate!.month,
+          startDate!.day + (courseDays! > 0 ? courseDays! - 1 : 0));
     }
     return null;
   }
@@ -119,6 +151,9 @@ class MedicationPlan {
     'form': form.name,
     'dosage': dosage,
     'time': time,
+    if (extraTimes.isNotEmpty) 'extraTimes': extraTimes,
+    if (everyDays != 1) 'everyDays': everyDays,
+    if (unitsPerDose != null) 'unitsPerDose': unitsPerDose,
     'therapeuticGroup': therapeuticGroup,
     'commonUse': commonUse,
     'reasonForUse': reasonForUse,
@@ -144,6 +179,9 @@ class MedicationPlan {
     form: form,
     dosage: dosage,
     time: time,
+    everyDays: everyDays,
+    extraTimes: extraTimes,
+    unitsPerDose: unitsPerDose,
     therapeuticGroup: therapeuticGroup,
     commonUse: commonUse,
     reasonForUse: reasonForUse,

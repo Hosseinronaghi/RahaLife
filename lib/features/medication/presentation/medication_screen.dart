@@ -28,6 +28,8 @@ class _MedicationScreenState extends ConsumerState<MedicationScreen> {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context);
     final allItems = ref.watch(medicationProvider);
+    final inventory = allItems.any((p) => p.stock != null)
+        ? ref.watch(inventoryProvider).valueOrNull : null;
     final matching = allItems
         .where((item) => !item.isCourseFinished())
         .toList(growable: false);
@@ -232,7 +234,7 @@ class _MedicationScreenState extends ConsumerState<MedicationScreen> {
                                       size: 18,
                                     ),
                                     label: Text(
-                                      localizeDigits(plan.time, locale),
+                                      localizeDigits(plan.times.join(' · '), locale),
                                     ),
                                   ),
                                   Chip(
@@ -251,7 +253,8 @@ class _MedicationScreenState extends ConsumerState<MedicationScreen> {
                                         size: 18,
                                       ),
                                       label: Text(
-                                        '${l10n.stock}: ${localizeDigits(plan.stock!.toStringAsFixed(plan.stock! % 1 == 0 ? 0 : 1), locale)}',
+                                        inventory == null ? '…' :
+                                            '${l10n.stock}: ${localizeDigits((plan.stock! - (inventory[plan.id] ?? 0)).clamp(0, double.infinity).toStringAsFixed(2), locale)}',
                                       ),
                                     ),
                                   if (finished)
@@ -298,6 +301,11 @@ class _MedicationScreenState extends ConsumerState<MedicationScreen> {
                                             : 'Record / dose history',
                                       ),
                                     ),
+                                  ),
+                                  IconButton(
+                                    tooltip: locale.languageCode == 'fa' ? 'ویرایش برنامه' : 'Edit schedule',
+                                    onPressed: () => showMedicationForm(context, ref, existing: plan),
+                                    icon: const Icon(Icons.edit_outlined),
                                   ),
                                   IconButton(
                                     tooltip: l10n.delete,
@@ -456,27 +464,32 @@ Future<void> showMedicationForm(
   BuildContext context,
   WidgetRef ref, {
   MedicationCatalogItem? catalogItem,
+  MedicationPlan? existing,
 }) async {
   final l10n = AppLocalizations.of(context);
   final formKey = GlobalKey<FormState>();
   final name = TextEditingController(
-    text:
+    text: existing?.name ??
         catalogItem?.nameFor(Localizations.localeOf(context).languageCode) ??
         '',
   );
-  final brand = TextEditingController();
-  final dosage = TextEditingController();
-  final reason = TextEditingController();
-  final instructions = TextEditingController();
-  final stock = TextEditingController();
-  final days = TextEditingController();
+  final brand = TextEditingController(text: existing?.brandName);
+  final dosage = TextEditingController(text: existing?.dosage);
+  final reason = TextEditingController(text: existing?.reasonForUse);
+  final instructions = TextEditingController(text: existing?.instructions);
+  final stock = TextEditingController(text: existing?.stock?.toString());
+  final days = TextEditingController(text: existing?.courseDays?.toString());
   var selectedCatalog = catalogItem;
-  var form = selectedCatalog?.defaultForm ?? MedicationForm.tablet;
-  var time = TimeOfDay.now();
-  var courseType = MedicationCourseType.continuous;
-  var startDate = DateTime.now();
-  DateTime? endDate;
-  var reminder = const ReminderPlan(
+  var form = existing?.form ?? selectedCatalog?.defaultForm ?? MedicationForm.tablet;
+  final units = TextEditingController(text: existing?.unitsPerDose?.toString());
+  var interval = existing?.everyDays ?? 1;
+  final extra = <String>{...?existing?.extraTimes};
+  String clock(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  var time = existing == null ? TimeOfDay.now() : TimeOfDay.fromDateTime(existing.nextDoseDateTime());
+  var courseType = existing?.courseType ?? MedicationCourseType.continuous;
+  var startDate = DateUtils.dateOnly(existing?.startDate ?? DateTime.now());
+  DateTime? endDate = existing?.endDate;
+  var reminder = existing?.reminder ?? const ReminderPlan(
     enabled: true,
     repeat: ReminderRepeat.daily,
   );
@@ -614,6 +627,24 @@ Future<void> showMedicationForm(
                     label: Text(localizeDigits(time.format(context), locale)),
                   ),
                   const SizedBox(height: 10),
+                  Wrap(spacing: 8, children: [
+                    for (final slot in extra) InputChip(label: Text(localizeDigits(slot, locale)),
+                      onDeleted: () => setState(() => extra.remove(slot))),
+                    ActionChip(
+                      avatar: const Icon(Icons.add_alarm_rounded),
+                      label: Text(lang == 'fa' ? 'نوبت دیگر' : 'Another time'),
+                      onPressed: () async {
+                        final t = await showTimePicker(context: context, initialTime: time);
+                        if (t != null && t != time && context.mounted) {
+                          setState(() => extra.add(clock(t)));
+                        }
+                      }),
+                  ]),
+                  if (reminder.repeat != ReminderRepeat.none)
+                    SwitchListTile(
+                      value: interval == 2,
+                      onChanged: (value) => setState(() => interval = value ? 2 : 1),
+                      title: Text(lang == 'fa' ? 'یک روز در میان' : 'Every other day')),
                   DropdownButtonFormField<MedicationCourseType>(
                     initialValue: courseType,
                     decoration: InputDecoration(labelText: l10n.courseType),
@@ -681,7 +712,24 @@ Future<void> showMedicationForm(
                   ],
                   const SizedBox(height: 10),
                   TextFormField(
+                    controller: units,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(labelText: lang == 'fa'
+                      ? 'کسر از موجودی برای هر مصرف (اختیاری)' : 'Stock used per recorded dose (optional)'),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final n = double.tryParse(toEnglishDigits(v));
+                      return n == null || !n.isFinite || n <= 0 ? l10n.requiredField : null;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
                     controller: stock,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final n = double.tryParse(toEnglishDigits(v));
+                      return n == null || !n.isFinite || n < 0 ? l10n.requiredField : null;
+                    },
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       labelText: '${l10n.stock} (${l10n.optional})',
@@ -725,14 +773,18 @@ Future<void> showMedicationForm(
                           .add(
                             name: name.text,
                             genericName:
-                                selectedCatalog?.genericName ?? name.text,
+                                selectedCatalog?.genericName ?? existing?.genericName ?? name.text,
                             brandName: brand.text,
-                            therapeuticGroup: selectedCatalog?.groupFor(lang),
-                            commonUse: selectedCatalog?.commonUseFor(lang),
+                            therapeuticGroup: selectedCatalog?.groupFor(lang) ?? existing?.therapeuticGroup,
+                            commonUse: selectedCatalog?.commonUseFor(lang) ?? existing?.commonUse,
                             reasonForUse: reason.text,
                             form: form,
                             dosage: dosage.text,
                             time: timeText,
+                            previous: existing,
+                            everyDays: interval,
+                            extraTimes: extra.where((t) => t != timeText).toList(),
+                            unitsPerDose: double.tryParse(toEnglishDigits(units.text)),
                             courseType: courseType,
                             startDate: startDate,
                             endDate: courseType == MedicationCourseType.fixedDate ? endDate : null,
@@ -760,6 +812,7 @@ Future<void> showMedicationForm(
   reason.dispose();
   instructions.dispose();
   stock.dispose();
+  units.dispose();
   days.dispose();
 }
 

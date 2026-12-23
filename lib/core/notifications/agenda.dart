@@ -173,35 +173,19 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                       ),
                     );
                   }
-                  final once = medicine.reminder.repeat == ReminderRepeat.none;
-                  final anchor = medicine.startDate ?? row.createdAt.toLocal();
-                  final next = medicine.nextDoseDateTime(
-                    once
-                        ? DateTime(anchor.year, anchor.month, anchor.day - 1, 23, 59)
-                        : now.subtract(const Duration(days: 1)),
-                  );
-                  for (var i = 0; i < (once ? 1 : 31); i++) {
-                    final date = DateTime(
-                      next.year,
-                      next.month,
-                      next.day + i,
-                      next.hour,
-                      next.minute,
-                    );
-                    if (medicine.isCourseFinished(date)) {
-                      break;
-                    }
+                  for (final date in medicine.scheduledTimes(now, row.createdAt)) {
+                    final slot = '${date.hour}-${date.minute}';
                     result.add(
                       AgendaItem(
-                        'medication:${row.id}:${date.year}-${date.month}-${date.day}',
+                        'medication:${row.id}:$slot:${date.year}-${date.month}-${date.day}',
                         medicine.name,
                         date,
                         '/medication',
                         medicine.reminder,
                         recurringKey: medicine.courseType == MedicationCourseType.continuous &&
-                            medicine.calculatedEndDate == null &&
+                            medicine.calculatedEndDate == null && medicine.everyDays == 1 &&
                             medicine.reminder.repeat == ReminderRepeat.daily
-                            ? 'medication:${row.id}'
+                            ? 'medication:${row.id}:$slot'
                             : null,
                         doseOutcome: doses[MedicationDose.occurrenceId(medicine.id, date)]?.outcome,
                         done: doses.containsKey(
