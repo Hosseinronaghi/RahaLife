@@ -16,7 +16,7 @@ env:
 jobs:
   apple:
     name: ${{ matrix.platform }} device release
-    runs-on: macos-15
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
