@@ -1,3 +1,4 @@
+import 'core/native/core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/app_version.dart';
 import 'core/database/database_provider.dart';
@@ -17,6 +18,9 @@ import 'core/sync/backup/local_backup_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    if (const bool.fromEnvironment('REQUIRE_RAHA_CORE') && !rustAvailable) {
+      throw StateError('Native core missing');
+    }
     await DeviceGate.initialize();
     await SafeUpgradeCoordinator.prepare();
     await LocalBackupService().resumePendingRestore();

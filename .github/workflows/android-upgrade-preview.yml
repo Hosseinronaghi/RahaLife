@@ -87,7 +87,7 @@ jobs:
               build_code=()
               # The previously distributed x86_64 APK had the highest ABI code.
               if [[ "$project" == baseline && "${{ matrix.baseline }}" == d6c7838* ]]; then build_code=(--build-number=4021); fi
-              flutter build apk --debug --target-platform android-x64 "${build_code[@]}"
+              flutter build apk --debug --dart-define=REQUIRE_RAHA_CORE=true --target-platform android-x64 "${build_code[@]}"
             )
           done
       - name: Verify package ID, increasing version code and matching test signer

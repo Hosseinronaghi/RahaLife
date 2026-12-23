@@ -41,4 +41,8 @@ elif target in ('windows','linux'):
     folder=Path('build/windows/x64/runner/Release' if windows else 'build/linux/x64/release/bundle/lib')
     if not folder.is_dir(): raise RuntimeError('Missing Flutter bundle')
     shutil.copyfile(Path('native/target/release')/name,folder/name)
+    import ctypes
+    evaluate=ctypes.CDLL(str((folder/name).resolve())).raha_eval
+    if evaluate(0,0,0,0,0)!=110 or evaluate(1,31,28,0,0)!=28:
+        raise RuntimeError("Failed packaged Rust probe")
 else: raise ValueError(target)
