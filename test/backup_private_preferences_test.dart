@@ -11,6 +11,16 @@ import 'package:raha_life/core/sync/backup/logical_drift_snapshot.dart';
 import 'package:raha_life/core/sync/backup/sync_crypto_service.dart';
 
 void main() {
+  test('streamed ciphertext opens in compact reader and rejects tampering', () async {
+    final service = SyncCryptoService();
+    final parts = [for (final n in [1, 15, 33, 65537, 3]) Uint8List(n)..fillRange(0, n, n & 255)];
+    final clear = parts.expand((p) => p).toList();
+    final archive = await service.encryptParts(parts, clear.length);
+    expect(await service.decrypt(archive), clear);
+    archive.last ^= 1;
+    await expectLater(service.decrypt(archive), throwsFormatException);
+    await expectLater(service.encryptParts(parts, clear.length + 1), throwsStateError);
+  });
   test('malformed active keys are never replaced automatically', () async {
     const storage = FlutterSecureStorage();
     for (final broken in ['', 'AA==', '!']) {

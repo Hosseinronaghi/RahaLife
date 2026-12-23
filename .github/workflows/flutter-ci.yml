@@ -41,10 +41,6 @@ jobs:
         run: rm -f test/widget_test.dart
       - run: flutter clean
       - run: flutter pub get
-      - uses: actions/upload-artifact@v4
-        with:
-          name: resolved-native-lock
-          path: pubspec.lock
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
       - name: Native Rust and Flutter ABI checks
@@ -52,6 +48,7 @@ jobs:
           cargo test --manifest-path native/Cargo.toml --locked --offline
           cargo build --manifest-path native/Cargo.toml --release --locked --offline
           flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/rust_core_test.dart
+      - run: flutter test --reporter expanded test/vault_test.dart test/backup_private_preferences_test.dart
       - run: flutter analyze --fatal-infos
       - name: Install SQLite runtime for native tests
         if: ${{ !cancelled() }}

@@ -95,19 +95,44 @@ class SyncCryptoService {
   // The compact envelope keeps the same AES-GCM key and plaintext schema.
   // Authenticate the format marker as additional data to separate formats.
   static final _compact = Uint8List.fromList(ascii.encode('RAHA-GCM-2\n'));
-  Future<Uint8List> encrypt(Uint8List clearBytes) async {
-    final key = await getOrCreateMasterKey();
-    if (clearBytes.length >= 8 * 1024 * 1024) {
-      final box = await _cipher.encrypt(clearBytes, secretKey: key, aad: _compact);
-      final output = Uint8List(_compact.length + 32 + 12 + box.cipherText.length + 16);
-      var start = 0;
-      for (final part in [_compact, hashes.sha256.convert(await key.extractBytes()).bytes,
-          box.nonce, box.cipherText, box.mac.bytes]) {
-        output.setAll(start, part);
-        start += part.length;
-      }
-      return output;
+  static const compactThreshold = 8 * 1024 * 1024;
+
+  /// Preserve the v2 wire layout. Hold only the final ciphertext and the
+  /// current encoded record while the authenticated stream is running.
+  Future<Uint8List> encryptParts(Iterable<List<int>> parts, int length) async {
+    if (length < 0 || length > 140 * 1024 * 1024 - 1024) {
+      throw StateError('Invalid backup size');
     }
+    final key = await getOrCreateMasterKey();
+    final nonce = _cipher.newNonce();
+    final output = Uint8List(_compact.length + 32 + nonce.length + length + 16);
+    var offset = 0;
+    void append(List<int> data) {
+      output.setAll(offset, data);
+      offset += data.length;
+    }
+    append(_compact);
+    append(hashes.sha256.convert(await key.extractBytes()).bytes);
+    append(nonce);
+    Mac? tag;
+    await for (final chunk in _cipher.encryptStream(
+      Stream<List<int>>.fromIterable(parts),
+      secretKey: key, nonce: nonce, aad: _compact, onMac: (mac) => tag = mac,
+    )) {
+      append(chunk);
+    }
+    if (offset != output.length - 16 || tag?.bytes.length != 16) {
+      throw StateError('Incomplete backup encryption');
+    }
+    append(tag!.bytes);
+    return output;
+  }
+
+  Future<Uint8List> encrypt(Uint8List clearBytes) async {
+    if (clearBytes.length >= compactThreshold) {
+      return encryptParts([clearBytes], clearBytes.length);
+    }
+    final key = await getOrCreateMasterKey();
     final box = await _cipher.encrypt(clearBytes, secretKey: key);
     final envelope = <String, Object?>{
       'format': _format,

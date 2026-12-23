@@ -17,20 +17,18 @@ typedef ChooseGroups = Future<Set<String>?> Function(Set<String> groups);
 typedef HistoryEntry = ({int id, DateTime date, int size});
 typedef ConfirmRestore = Future<bool> Function(RestorePreview preview);
 
-/// Stop encoding at the byte budget without constructing a second JSON string.
-class _ArchiveSink implements Sink<List<int>> {
-  _ArchiveSink(this.limit);
-  final int limit;
-  final bytes = BytesBuilder(copy: false);
-  @override
-  void add(List<int> data) {
-    if (data.length > limit - bytes.length) {
-      throw StateError('Backup exceeds the supported size.');
-    }
-    bytes.add(data);
+/// Replay one consistent logical snapshot. All strings and escaping are
+/// handled by the JSON encoder. Never construct a giant JSON string.
+Iterable<List<int>> _encodeRows(Map<String, Object?> header, List rows) sync* {
+  final encoder = JsonUtf8Encoder();
+  final prefix = encoder.convert(header);
+  yield prefix.sublist(0, prefix.length - 1);
+  yield utf8.encode(',"entities":[');
+  for (var i = 0; i < rows.length; i++) {
+    if (i > 0) yield const [44];
+    yield encoder.convert(rows[i]);
   }
-  @override
-  void close() {}
+  yield const [93, 125];
 }
 
 class RestorePlanChanged implements Exception {
@@ -269,29 +267,34 @@ class LocalBackupService {
     verifyFiles(entities);
     // Logical records are read from a consistent committed SQLite snapshot.
     // Copying a live SQLite file would miss WAL pages.
-    const Uint8List? databaseBytes = null;
     final createdAt = DateTime.now().toUtc();
-    final payload = <String, Object?>{
+    final parts = _encodeRows({
       'format': 'raha-life-backup',
       'payloadVersion': _payloadVersion,
       'appVersion': rahaAppVersion,
       'createdAtUtc': createdAt.toIso8601String(),
       'preferences': snapshot,
-      'entities': entities,
-      'database': databaseBytes == null ? null : base64Encode(databaseBytes),
-    };
-    final sink = _ArchiveSink(maxBackupBytes - 1024);
-    JsonUtf8Encoder(null, null, 65536).startChunkedConversion(sink)
-      ..add(payload)
-      ..close();
-    final clearBytes = sink.bytes.takeBytes();
-    final encrypted = await _crypto.encrypt(clearBytes);
+      'database': null,
+    }, entities);
+    var length = 0;
+    BytesBuilder? small = BytesBuilder(copy: false);
+    for (final part in parts) {
+      length += part.length;
+      if (length > maxBackupBytes - 1024) {
+        throw StateError('Backup exceeds the supported size.');
+      }
+      if (length >= SyncCryptoService.compactThreshold) small = null;
+      small?.add(part);
+    }
+    final encrypted = small == null
+        ? await _crypto.encryptParts(parts, length)
+        : await _crypto.encrypt(small.takeBytes());
     return RahaBackupPackage(
       bytes: encrypted,
       summary: RahaBackupSummary(
         createdAtUtc: createdAt,
         preferenceCount: snapshot.length,
-        includesDatabase: entities.isNotEmpty || databaseBytes != null,
+        includesDatabase: entities.isNotEmpty,
         entityCount: entities.length,
       ),
     );
