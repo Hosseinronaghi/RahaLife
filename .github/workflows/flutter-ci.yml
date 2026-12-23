@@ -49,6 +49,9 @@ jobs:
           cargo build --manifest-path native/Cargo.toml --release --locked --offline
           flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/rust_core_test.dart
       - run: flutter test --reporter expanded test/vault_test.dart test/backup_private_preferences_test.dart
+      - name: Verify three full-sized attachments on a disposable disk database
+        if: github.ref == 'refs/heads/review/raha-4058-qa'
+        run: flutter test --reporter expanded --dart-define=RAHA_CAPACITY=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/archive_capacity_test.dart
       - run: flutter analyze --fatal-infos
       - name: Install SQLite runtime for native tests
         if: ${{ !cancelled() }}
