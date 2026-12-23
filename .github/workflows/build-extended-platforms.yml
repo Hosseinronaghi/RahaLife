@@ -3,7 +3,7 @@ name: Build Raha Life Extended Platforms
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/v0.10.0-dev.5']
+    branches: [main, 'review/raha-rust-2', 'review/v0.10.0-dev.5']
 
 permissions:
   contents: read
@@ -55,6 +55,7 @@ jobs:
         run: |
           python tool/write_oauth_build_config.py linux
           flutter build linux --release --dart-define-from-file=build/oauth-linux.json
+      - run: python3 tool/build_rust.py linux
       - name: Package Linux
         run: |
           mkdir -p release/linux

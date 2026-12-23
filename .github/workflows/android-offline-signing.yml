@@ -78,6 +78,7 @@ jobs:
           assert text.count(marker)==1
           p.write_text(text.replace(marker,'signingConfig = null'))
           PY
+          python3 tool/build_rust.py android
           python3 tool/write_oauth_build_config.py android
           flutter build apk --release --target-platform=android-arm64 --build-name="$(python3 tool/check_app_version.py)" --dart-define-from-file=build/oauth-android.json
       - name: Verify application ID, ABI, alignment, version and absence of a signer
@@ -93,6 +94,7 @@ jobs:
           zipalign -c -P 16 4 "$apk"
           unzip -tq "$apk"
           unzip -Z1 "$apk" > ../entries.txt
+          grep -Fx 'lib/arm64-v8a/libraha_core.so' ../entries.txt
           grep -Fx 'lib/arm64-v8a/libapp.so' ../entries.txt
           grep -Fx 'assets/flutter_assets/assets/fonts/Vazirmatn.ttf' ../entries.txt
           aapt dump badging "$apk" > ../manifest.txt

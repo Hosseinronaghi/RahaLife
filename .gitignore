@@ -62,3 +62,4 @@ keystore.properties
 !.env.example
 *.pem
 *.key
+/native/target/

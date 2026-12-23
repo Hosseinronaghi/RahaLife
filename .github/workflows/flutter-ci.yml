@@ -43,6 +43,11 @@ jobs:
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Native Rust and Flutter ABI checks
+        run: |
+          cargo test --manifest-path native/Cargo.toml --locked --offline
+          cargo build --manifest-path native/Cargo.toml --release --locked --offline
+          flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/rust_core_test.dart
       - run: flutter analyze --fatal-infos
       - name: Install SQLite runtime for native tests
         if: ${{ !cancelled() }}

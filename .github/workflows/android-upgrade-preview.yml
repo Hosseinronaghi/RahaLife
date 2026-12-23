@@ -3,7 +3,7 @@ name: Verify Android upgrade on emulator
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
+    branches: [main, 'review/raha-rust-2', 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         baseline:
-          - edde99fa01ace7b0defb22dcc46802568c63edef
+          - ca6d811fc68f67c752a46b12767c7bb2afc19132
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -76,6 +76,7 @@ jobs:
               flutter create --no-pub --platforms=android --org com.raha --project-name raha_life .
               python3 tool/configure_branding.py
               if [[ "$project" == candidate ]]; then
+                python3 tool/build_rust.py android-x64
                 python3 tool/configure_reminders.py
                 python3 tool/configure_android_widget.py
               fi

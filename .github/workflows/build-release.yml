@@ -3,7 +3,7 @@ name: Build Raha Life
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, 'review/v0.10.0-dev.5']
+    branches: [main, 'review/raha-rust-2', master, 'review/v0.10.0-dev.5']
     tags: ['v*']
 
 permissions:
@@ -79,6 +79,7 @@ jobs:
           python tool/write_oauth_build_config.py windows
           flutter build windows --release --dart-define-from-file=build/oauth-windows.json
 
+      - run: python tool/build_rust.py windows
       - name: Package Windows release
         shell: pwsh
         run: |
@@ -96,6 +97,7 @@ jobs:
 
 
   web:
+    if: github.ref != 'refs/heads/review/raha-rust-2'
     name: Web release package
     runs-on: ubuntu-latest
     timeout-minutes: 45

@@ -1,3 +1,4 @@
+import '../../../core/native/core.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../../core/notifications/reminder_models.dart';
@@ -220,11 +221,11 @@ class HomeEntry {
     if (repeat == ReminderRepeat.monthly || repeat == ReminderRepeat.yearly) {
       if (calendar == 'jalali') {
         final a = Jalali.fromDateTime(dateTime), b = Jalali.fromDateTime(date);
-        final day = a.day.clamp(1, Jalali(b.year, b.month, 1).monthLength);
+        final day = monthDay(a.day, Jalali(b.year, b.month, 1).monthLength);
         return day == b.day &&
             (repeat == ReminderRepeat.monthly || a.month == b.month);
       }
-      final day = dateTime.day.clamp(1, DateTime(date.year, date.month + 1, 0).day);
+      final day = monthDay(dateTime.day, DateTime(date.year, date.month + 1, 0).day);
       return day == date.day &&
           (repeat == ReminderRepeat.monthly || dateTime.month == date.month);
     }

@@ -41,6 +41,7 @@ jobs:
           python3 tool/configure_apple_platforms.py
           flutter pub get
           flutter gen-l10n
+          python3 tool/build_rust.py "$RAHA_PLATFORM"
           dart run build_runner build --delete-conflicting-outputs
           python3 tool/write_oauth_build_config.py "$RAHA_PLATFORM"
       - name: Build unsigned macOS bundle before importing release credentials

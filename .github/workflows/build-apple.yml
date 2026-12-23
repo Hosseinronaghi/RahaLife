@@ -3,7 +3,7 @@ name: Build Raha Life for Mac and iPhone
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, 'codex/apple-*']
+    branches: [main, 'review/raha-rust-2', master, 'codex/apple-*']
 
 permissions:
   contents: read
@@ -41,6 +41,7 @@ jobs:
           flutter pub get
           flutter gen-l10n
           dart run build_runner build --delete-conflicting-outputs
+      - run: python3 tool/build_rust.py ${{ matrix.platform }}
       - name: Analyze
         run: flutter analyze --fatal-infos
       - name: Build macOS application
@@ -56,6 +57,8 @@ jobs:
           mkdir -p release/macos
           APP=build/macos/Build/Products/Release/raha_life.app
           test -d "$APP"
+          nm -gU "$APP/Contents/MacOS/raha_life" > build/exports.txt
+          grep _raha_eval build/exports.txt
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
           ditto -c -k --sequesterRsrc --keepParent "$APP" release/macos/Raha-Life-macOS.zip
@@ -77,6 +80,8 @@ jobs:
           flutter build ipa --release --no-codesign --build-name="$(python3 tool/check_app_version.py)" --dart-define-from-file=build/oauth-ios.json
           mkdir -p release/ios
           test -d build/ios/archive/Runner.xcarchive
+          nm -gU build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app/Runner > build/exports.txt
+          grep _raha_eval build/exports.txt
           ditto -c -k --sequesterRsrc --keepParent build/ios/archive/Runner.xcarchive release/ios/Raha-Life-iPhone-unsigned-archive.zip
           printf '%s\n' 'Real-device archive, NOT a simulator build. NOT installable until signed/exported using an Apple certificate and matching provisioning profile. No installable IPA was produced.' > release/ios/READ_ME.txt
           shasum -a 256 release/ios/*.zip > release/ios/SHA256SUMS.txt
