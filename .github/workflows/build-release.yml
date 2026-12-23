@@ -80,6 +80,14 @@ jobs:
           flutter build windows --release --dart-define-from-file=build/oauth-windows.json
 
       - run: python tool/build_rust.py windows
+      - uses: actions/checkout@v4
+        with:
+          repository: madler/zlib
+          ref: da607da739fa6047df13e66a2af6b8bec7c2a498
+          path: .zlib-src
+          persist-credentials: false
+      - name: Replace debug zlib and verify runtime
+        run: python tool/windows_store/runtime.py build/windows/x64/runner/Release .zlib-src
       - name: Package Windows release
         shell: pwsh
         run: |

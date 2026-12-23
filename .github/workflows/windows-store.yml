@@ -1,0 +1,52 @@
+name: Windows Store 4058
+on:
+  push:
+    branches: ['review/windows-store-4058']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original 4058 Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.0.0 -p '*Windows*x64*.zip' --repo Hosseinronaghi/RahaLife -O old.zip
+          if ($LASTEXITCODE) {
+            gh run download 51392273566 -n Raha-Life-Windows --repo Hosseinronaghi/RahaLife
+            Move-Item Raha-Life-Windows-x64-portable.zip old.zip
+          }
+          if ((Get-FileHash old.zip).Hash -ne 'fce5df890746398fe22710664df456ca00e2e935897169a4039f772ba4c61aa2') { throw 'Unexpected payload' }
+          Expand-Archive old.zip old
+          Copy-Item old payload -Recurse
+      - uses: actions/checkout@v4
+        with:
+          repository: madler/zlib
+          ref: da607da739fa6047df13e66a2af6b8bec7c2a498
+          path: .zlib-src
+          persist-credentials: false
+      - name: Replace debug zlib and verify runtime
+        run: python tool/windows_store/runtime.py payload .zlib-src
+      - name: Archive portable
+        run: |
+          mkdir out
+          Compress-Archive payload/* out/RahaLife-2.0.0-4058-Windows-x64-Release.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Portable
+          path: out/*.zip
+      - name: Validate MSIX and prepare Store kit
+        run: ./tool/windows_store/kit.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StoreKit
+          path: out/*StoreKit.zip
+      - name: Check existing profile
+        run: python tool/windows_store/upgrade.py
