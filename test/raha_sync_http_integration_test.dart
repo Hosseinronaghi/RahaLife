@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:raha_life/core/sync/private_transport.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -91,6 +93,25 @@ void main() {
         SyncOperation.delete,
       );
       expect(await second.store.pendingCount(), 0);
+
+      final key = base64UrlEncode(List.filled(32, 54));
+      final identity = await first.transport.inner.destinationIdentity();
+      final privateA = PrivateTransport(first.transport, first.store.db, key, identity);
+      final privateB = PrivateTransport(second.transport, second.store.db, key, identity);
+      await first.save('secret', 'Private contents');
+      final batch = await first.store.pendingChanges();
+      first.transport.dropNextAcknowledgement = true;
+      await expectLater(privateA.push(deviceId: first.id, changes: batch), throwsA(isA<TimeoutException>()));
+      final confirmed = await privateA.push(deviceId: first.id, changes: batch);
+      expect(confirmed.accepted, [batch.single.changeId]);
+      final stored = await second.transport.pull(deviceId: second.id);
+      final wire = stored.changes.singleWhere((item) => item.entityId == 'secret');
+      expect(jsonEncode(wire.payload), isNot(contains('Private contents')));
+      final opened = await privateB.pull(deviceId: second.id);
+      expect(opened.changes.single.payload['title'], 'Private contents');
+      final otherKey = base64UrlEncode(List.filled(32, 72));
+      final other = PrivateTransport(second.transport, second.store.db, otherKey, identity);
+      expect((await other.pull(deviceId: second.id)).changes, isEmpty);
     },
     skip: registrationCode == null || registrationCode.isEmpty
         ? 'Requires the disposable local PHP/MySQL service.'

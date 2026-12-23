@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:cryptography/cryptography.dart' show AesGcm;
+import '../../../../core/sync/private_transport.dart';
 import '../../../../core/sync/sync_scope.dart';
 import 'package:flutter/material.dart';
 
@@ -47,6 +50,8 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _token = TextEditingController();
+  final _recordKey = TextEditingController();
+  bool _private = false;
   final _remotePath = TextEditingController(text: 'RahaLife');
   final _endpoint = TextEditingController();
   final _bucket = TextEditingController();
@@ -86,6 +91,7 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
       _username,
       _password,
       _token,
+      _recordKey,
       _remotePath,
       _endpoint,
       _bucket,
@@ -340,6 +346,10 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
           'allowInsecureHttp': _allowInsecureHttp.toString(),
         });
         credentials['token'] = _token.text.trim();
+        if (_private) {
+          config['privateRecords'] = 'true';
+          credentials['recordKey'] = _recordKey.text.trim();
+        }
         break;
       case SyncProviderKind.localOnly:
       case SyncProviderKind.manualFile:
@@ -406,8 +416,38 @@ class _SyncConnectionSheetState extends State<_SyncConnectionSheet> {
             ),
             const SizedBox(height: 12),
             if (_supportsRecordSync) ...[
+              SwitchListTile(
+                value: _private,
+                title: Text(t('همگام‌سازی رمزگذاری‌شده', 'End-to-end encrypted records')),
+                onChanged: (v) => setState(() => _private = v),
+              ),
+              if (_private) ...[
+                Text(t('برای اتصال دستگاه دیگر همین کلید مستقل را وارد کنید. آن را پیش از ذخیره در جای امن نگه دارید. کلید تازه فضای جداگانه می‌سازد. نسخه‌های قبلی روی سرور باقی می‌مانند.',
+                  'Keep this separate key safe before saving. Use the same key on each device. A new key creates a separate space. Existing server data stays unchanged.')),
+                _field(_recordKey, t('کلید فضای خصوصی', 'Workspace key'), secret: true,
+                  validator: (v) {
+                    try {
+                      privateNamespace(v?.trim() ?? '');
+                      return null;
+                    } on FormatException {
+                      return t('کلید معتبر لازم است', 'Valid key required');
+                    }
+                  }),
+                TextButton(
+                  onPressed: () async {
+                    final bytes = await (await AesGcm.with256bits().newSecretKey()).extractBytes();
+                    if (mounted) setState(() {
+                      _recordKey.text = base64UrlEncode(bytes);
+                      _showSecrets = true;
+                    });
+                  },
+                  child: Text(t('ساخت کلید برای فضای جدید', 'Generate key for new space')),
+                ),
+                Text(t('محتوا رمز می‌شود. نوع، شناسه و زمان رکورد برای سرور قابل مشاهده‌اند.',
+                    'Content is private. Record types, IDs and timestamps remain visible.')),
+              ],
               Text(t('بخش‌های مجاز برای همگام‌سازی', 'Modules to synchronize')),
-              Text(
+              if (!_private) Text(
                 t(
                   'سرور می‌تواند محتوای سینک را بخواند. انتخاب سلامت یا مالی و ذخیرهٔ اتصال، اجازهٔ ارسال این بخش‌هاست. بکاپ مستقل است.',
                   'The server can read sync content. Selecting Health or Finance and saving the connection allows those records to be sent. Backups are separate.',

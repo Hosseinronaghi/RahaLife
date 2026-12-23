@@ -461,8 +461,12 @@ class SyncCenterScreen extends ConsumerWidget {
             content: Text(
               _t(
                 context,
-                'داده‌های محلیِ بخش‌های انتخاب‌شده به «${profile.name}» در ${profile.config['baseUrl'] ?? ''} ارسال می‌شوند. فقط اگر مقصد و حساب را می‌شناسید ادامه دهید.',
-                'Selected local data will be sent to “${profile.name}” at ${profile.config['baseUrl'] ?? ''}. Continue only if this destination and account are intended.',
+                profile.config['privateRecords'] == 'true'
+                    ? 'فقط محتوای بخش‌های انتخابی به صورت رمزگذاری‌شده به ${profile.name} ارسال می‌شود. کلید را جدا نگه دارید.'
+                    : 'سرور می‌تواند داده‌ها را بخواند. داده‌های محلیِ بخش‌های انتخاب‌شده به «${profile.name}» در ${profile.config['baseUrl'] ?? ''} ارسال می‌شوند. فقط اگر مقصد و حساب را می‌شناسید ادامه دهید.',
+                profile.config['privateRecords'] == 'true'
+                    ? 'Encrypted content will be sent to ${profile.name}. Preserve your workspace key.'
+                    : 'The server can read your records. Selected local data will be sent to “${profile.name}” at ${profile.config['baseUrl'] ?? ''}. Continue only if this destination and account are intended.',
               ),
             ),
             actions: [
@@ -800,8 +804,8 @@ class SyncCenterScreen extends ConsumerWidget {
                     child: Text(
                       _t(
                         context,
-                        'فقط یک مقصد برای همگام‌سازی رکوردها فعال است. مدیر سرور می‌تواند داده‌های همگام‌شده را بخواند. فقط بخش‌های موردنظر خود را فعال کنید.',
-                        'One record sync destination is active at a time. This connection allows the server operator to read synced data. Enable only the modules you intend to sync.',
+                        'هر بار یک مقصد فعال است. سرور محتوای اتصال‌های بدون رمزگذاری سرتاسری را می‌خواند.',
+                        'One destination is active at a time. Standard connections let the server read record contents.',
                       ),
                     ),
                   ),

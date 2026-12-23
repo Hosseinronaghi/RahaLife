@@ -1,3 +1,4 @@
+import '../../../core/sync/private_transport.dart';
 import '../../../core/sync/providers/android_folder.dart';
 // Public parameter names remain stable for callers and stored-model compatibility.
 // ignore_for_file: prefer_initializing_formals
@@ -490,14 +491,17 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       final token = credentials['token'] ?? '';
       final allowInsecureHttp =
           profile.config['allowInsecureHttp']?.toLowerCase() == 'true';
+      final private = profile.config['privateRecords'] == 'true';
+      final key = private ? credentials['recordKey']! : '';
+      final prefix = private ? privateNamespace(key) : '';
       final transport = RahaHttpSyncTransport(
         baseUrl: baseUrl,
-        entityTypes: syncTypes(profile.config),
+        entityTypes: {for (final type in syncTypes(profile.config)) '$prefix$type'},
         token: token,
         allowInsecureHttp: allowInsecureHttp,
       );
       final identity = await transport.destinationIdentity();
-      final scopeId = '$id:$identity:${syncScopeIdentity(profile.config)}';
+      final scopeId = '$id:$prefix$identity:${syncScopeIdentity(profile.config)}';
       if (_activeRecordProviderId != scopeId) {
         if (confirmDestination == null || !await confirmDestination(profile)) {
           state = state.copyWith(
@@ -512,7 +516,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
           return null;
         }
         final currentCredentials = await _credentialsStore.read(id);
-        if (currentCredentials['token'] != credentials['token']) {
+        if (!mapEquals(currentCredentials, credentials)) {
           state = state.copyWith(
             clearBusyConnection: true,
             lastActionSucceeded: false,
@@ -534,7 +538,7 @@ class SyncSettingsNotifier extends StateNotifier<SyncSettingsState> {
       final engine = RecordSyncEngine(
         deviceId: state.deviceId,
         store: store,
-        transport: transport,
+        transport: private ? PrivateTransport(transport, store.db, key, identity) : transport,
       );
       final result = await engine.sync();
       await store.pruneAcknowledgedHistory();

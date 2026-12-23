@@ -30,8 +30,8 @@ class SyncModulesScreen extends ConsumerWidget {
           Text(
             tr(
               context,
-              'سرور می‌تواند محتوای سینک فعلی را بخواند. تغییر انتخاب، دادهٔ قبلاً ارسال‌شده را حذف نمی‌کند. بکاپ مستقل است.',
-              'The server can read current sync content. Changing selection does not erase its earlier copies. Backups are separate.',
+              'سرور محتوای اتصال‌های معمولی را می‌خواند. تغییر انتخاب، دادهٔ قبلاً ارسال‌شده را حذف نمی‌کند. بکاپ مستقل است.',
+              'For standard connections the server can read current sync content. Changing selection does not erase its earlier copies. Backups are separate.',
             ),
           ),
           if (profiles.isEmpty)
@@ -81,7 +81,9 @@ class SyncModulesScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(tr(c, 'با انتخاب بخش سلامت یا مالی و زدن «ذخیره»، تأیید می‌کنید که سرور می‌تواند محتوای ارسال‌شده را بخواند.', 'Selecting Health or Finance and saving allows the server to read the records sent.')),
+                  if (profile.config['privateRecords'] == 'true')
+                    Text(tr(c, 'رمزگذاری سرتاسری محتوا فعال است.', 'End-to-end content encryption enabled.'))
+                  else Text(tr(c, 'با انتخاب بخش سلامت یا مالی و زدن «ذخیره»، تأیید می‌کنید که سرور می‌تواند محتوای ارسال‌شده را بخواند.', 'Selecting Health or Finance and saving allows the server to read the records sent.')),
                   for (final module in syncModuleTypes.keys)
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,

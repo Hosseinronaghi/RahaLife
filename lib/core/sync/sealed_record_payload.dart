@@ -5,7 +5,7 @@ import 'package:cryptography/cryptography.dart';
 import 'canonical_json.dart';
 import 'sync_contract.dart';
 
-/// Versioned authenticated record encoding for a future private sync workspace.
+/// Versioned authenticated record encoding for opt-in private sync workspaces.
 /// This codec is deliberately not enabled on the legacy HTTP sync transport.
 class SealedRecordPayload {
   SealedRecordPayload(this._key, {

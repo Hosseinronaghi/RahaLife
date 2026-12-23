@@ -182,7 +182,9 @@ class RahaHttpSyncTransport implements SyncTransport {
     try {
       if (raw is! Map) throw const FormatException('Invalid row');
       if (allowed != null && raw['entityType'] is String &&
-          !allowed.contains(raw['entityType'])) continue;
+          !allowed.contains(raw['entityType'])) {
+        continue;
+      }
       final change = SyncEnvelope.fromJson(Map<String, Object?>.from(raw));
       if (change.version < 1 ||
           (change.operation == SyncOperation.delete) != (change.deletedAtUtc != null) ||
