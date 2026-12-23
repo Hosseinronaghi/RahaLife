@@ -106,3 +106,14 @@ for platform, filename, marker, registration in targets:
         values['com.apple.developer.icloud-container-identifiers'] = [container]
         values['com.apple.developer.ubiquity-container-identifiers'] = [container]
         path.write_bytes(plistlib.dumps(values, sort_keys=False))
+
+# Replace Flutter's transparent launch placeholder with bundled artwork.
+launch = Path('ios/Runner/Assets.xcassets/LaunchImage.imageset')
+if (launch / 'Contents.json').exists():
+    import json
+    import shutil
+    for image in json.loads((launch / 'Contents.json').read_text())['images']:
+        if 'filename' in image:
+            pixels = 48 * int(image['scale'].removesuffix('x'))
+            shutil.copyfile(Path('assets/branding') / f'icon-{pixels}.png',
+                            launch / image['filename'])

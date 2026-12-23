@@ -32,6 +32,10 @@ elif target in ('macos','ios'):
     else: shutil.copyfile(parts[0],archive)
     config=Path('macos/Runner/Configs/Release.xcconfig' if mac else 'ios/Flutter/Release.xcconfig')
     line='OTHER_LDFLAGS = $(inherited) -Wl,-u,_raha_eval -Wl,-export_dynamic "$(SRCROOT)/../build/raha_core/libraha_core.a"'
+    if not mac:
+        # Archive installs strip the main executable by default. Keep public
+        # exports discoverable by Dart FFI even without a Swift call site.
+        line += '\nSTRIP_STYLE = non-global\nSTRIP_INSTALLED_PRODUCT = NO\nCOPY_PHASE_STRIP = NO'
     if line not in config.read_text():
         with config.open('a') as f: f.write('\n'+line+'\n')
 elif target in ('windows','linux'):
