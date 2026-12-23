@@ -3,7 +3,7 @@ name: Verify Android upgrade on emulator
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
+    branches: [main, 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
 
 permissions:
   contents: read
@@ -75,6 +75,10 @@ jobs:
               cd "$project"
               flutter create --no-pub --platforms=android --org com.raha --project-name raha_life .
               python3 tool/configure_branding.py
+              if [[ "$project" == candidate ]]; then
+                python3 tool/configure_reminders.py
+                python3 tool/configure_android_widget.py
+              fi
               python3 ../candidate/tool/configure_android_desugaring.py
               flutter pub get
               flutter gen-l10n

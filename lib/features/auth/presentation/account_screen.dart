@@ -1,3 +1,4 @@
+import '../../../core/security/device_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -63,7 +64,7 @@ class _SignedInAccount extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.cloud_off_rounded),
                   title: Text(l10n.syncStatus),
-                  subtitle: Text(l10n.syncPrototypeNote),
+                  subtitle: Text(l10n.localAccountNotice),
                 ),
                 const Divider(),
                 ListTile(
@@ -76,7 +77,16 @@ class _SignedInAccount extends ConsumerWidget {
           ),
           const SizedBox(height: 18),
           OutlinedButton.icon(
-            onPressed: () => ref.read(authProvider.notifier).signOut(),
+            onPressed: () async {
+              final session = ref.read(authProvider.notifier);
+              if (await session.signOut()) {
+                DeviceGate.lockNow();
+              } else if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+                  Localizations.localeOf(context).languageCode == 'fa'
+                    ? 'خروج ذخیره نشد. دوباره تلاش کنید.' : 'Sign out failed. Please retry.')));
+              }
+            },
             icon: const Icon(Icons.logout_rounded),
             label: Text(l10n.signOut),
           ),

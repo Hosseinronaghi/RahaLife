@@ -51,6 +51,7 @@ Future<void> refillReminders() async {
     opened = true;
     final items = await container.read(agendaProvider.future);
     await ReminderCoordinator().reconcile(items, background: true);
+    await prefs.setInt('reminders.lastRefill', DateTime.now().millisecondsSinceEpoch);
     ok = true;
   } finally {
     container.dispose();

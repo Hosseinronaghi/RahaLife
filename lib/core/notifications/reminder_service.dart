@@ -20,14 +20,14 @@ class ReminderService {
 
   Future<void>? _starting;
 
-  Future<void> initialize() {
+  Future<void> initialize({bool background = false}) {
     if (_initialized || kIsWeb) return Future<void>.value();
-    return _starting ??= _start().whenComplete(() {
+    return _starting ??= _start(background).whenComplete(() {
       _starting = null;
     });
   }
 
-  Future<void> _start() async {
+  Future<void> _start(bool background) async {
     await refreshTimezone();
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwin = DarwinInitializationSettings(
@@ -58,6 +58,10 @@ class ReminderService {
       );
       if (ready != true) {
         lastError.value = 'Reminder service unavailable.';
+        return;
+      }
+      if (background) {
+        _initialized = true;
         return;
       }
       final launchDetails = await _plugin.getNotificationAppLaunchDetails();

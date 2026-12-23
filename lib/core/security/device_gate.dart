@@ -12,6 +12,10 @@ class DeviceGate extends StatefulWidget {
   static const _key = 'privacy.lock.v1';
   static final enabled = ValueNotifier(false);
   static bool _pending = false;
+  static final _lockSignal = ValueNotifier<int>(0);
+  static void lockNow() {
+    if (enabled.value) _lockSignal.value++;
+  }
 
   static Future<void> initialize() async {
     if (!supported) return;
@@ -55,19 +59,26 @@ class _DeviceGateState extends State<DeviceGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    DeviceGate._lockSignal.addListener(_lock);
   }
 
   @override
   void dispose() {
+    DeviceGate._lockSignal.removeListener(_lock);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _lock() {
+    if (locked || !mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => locked = true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (DeviceGate.enabled.value && !locked && state == AppLifecycleState.paused) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      setState(() => locked = true);
+      _lock();
     }
   }
 

@@ -62,7 +62,7 @@ class MessagesScreen extends ConsumerWidget {
                 return Card(
                   child: ListTile(
                     leading: CircleAvatar(
-                      child: Text(person.name.characters.first),
+                      child: Text(person.name.characters.firstOrNull ?? '?'),
                     ),
                     title: Text(person.name),
                     subtitle: Text(
@@ -73,7 +73,7 @@ class MessagesScreen extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     trailing: last != null && last.syncStatus.name == 'pending'
-                        ? const Icon(Icons.cloud_upload_outlined, size: 18)
+                        ? Icon(Icons.phone_android_outlined, size: 18, semanticLabel: l10n.deliveredLocal)
                         : null,
                     onTap: () => context.push('/messages/${person.id}'),
                   ),

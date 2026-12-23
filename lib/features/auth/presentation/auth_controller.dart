@@ -109,10 +109,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return true;
   }
 
-  Future<void> signOut() async {
+  Future<bool> signOut() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_sessionKey, false);
-    state = const AuthState();
+    try {
+      if (!await prefs.setBool(_sessionKey, false)) return false;
+      state = const AuthState();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<String> _strongHash(String password, String salt) async {

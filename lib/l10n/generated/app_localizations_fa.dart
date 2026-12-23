@@ -576,11 +576,11 @@ class AppLocalizationsFa extends AppLocalizations {
   String get multiDevice => 'چند دستگاه';
 
   @override
-  String get signOut => 'خروج از حساب';
+  String get signOut => 'خروج از پروفایل محلی';
 
   @override
   String get localAccountNotice =>
-      'این حساب فعلاً روی همین دستگاه ذخیره می‌شود و برای اتصال به همگام‌سازی نسخه بعد آماده است.';
+      'پروفایل محلی روی این دستگاه نگهداری می‌شود. برای محافظت از داده‌ها قفل برنامه را در تنظیمات فعال کنید.';
 
   @override
   String get password => 'رمز عبور';
@@ -1219,7 +1219,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get systemShare => 'اشتراک با برنامه‌های دیگر';
 
   @override
-  String get shareQueued => 'اشتراک برای همگام‌سازی در صف قرار گرفت.';
+  String get shareQueued => 'در این دستگاه ذخیره شد. برای گیرنده چیزی ارسال نشد.';
 
   @override
   String get messagesTitle => 'پیام';
@@ -1237,7 +1237,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get send => 'ارسال';
 
   @override
-  String get pendingSync => 'در انتظار همگام‌سازی';
+  String get pendingSync => 'ذخیره روی دستگاه';
 
   @override
   String get deliveredLocal => 'ذخیره محلی';
@@ -1247,7 +1247,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get messageOfflineHint =>
-      'پیام‌ها فعلاً آفلاین ذخیره می‌شوند. ارسال بین کاربران پس از انتخاب و فعال‌سازی سرویس ارتباطی سازگار انجام می‌شود.';
+      'این گفتگو فقط در این دستگاه ذخیره می‌شود. برای ارسال به دیگران از بخش ارتباطات استفاده کنید.';
 
   @override
   String get shareItemInMessage => 'ارسال یک مورد برنامه';
@@ -1429,7 +1429,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get syncPrototypeNote =>
-      'رها سینک Local-first و Provider-based است. پشتیبان محلی و مقصدهای شخصی قابل استفاده‌اند؛ سینک رکوردی کامل همه ماژول‌ها پس از یکپارچه‌سازی Repositoryهای Drift فعال می‌شود.';
+      'خروج از پروفایل محلی اطلاعات را پاک نمی‌کند. اتصال‌های ابری و نشست‌های سرور را جداگانه مدیریت کنید.';
 
   @override
   String get localQueue => 'صف محلی';

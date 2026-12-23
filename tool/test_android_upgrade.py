@@ -120,6 +120,16 @@ def main():
                     (id, entity_type, payload_json, version, device_id, created_at, updated_at)
                 VALUES (?, 'rich_note', ?, 1, 'upgrade-fixture', 1795564800, 1795564800)
             ''', (marker, payload))
+            plan = json.dumps({
+                'id': marker + '-plan', 'name': 'Fixture', 'dosage': '1',
+                'form': 'tablet', 'time': '10:15', 'courseType': 'fixedDate',
+                'endDate': '2099-12-31', 'active': True,
+                'reminder': {'enabled': True, 'repeat': 'daily', 'kind': 'notification'}
+            })
+            db.execute("INSERT INTO entity_documents "
+                       "(id,entity_type,payload_json,version,device_id,created_at,updated_at) "
+                       "VALUES (?, 'medication_plan', ?, 1, 'upgrade-fixture', 1704067200, 1704067200)",
+                       (marker + '-plan', plan))
         # Write the synthetic fixture into the stopped app sandbox. No external
         # device or user database is read or written.
         adb('shell', 'run-as', old_app, 'rm', '-f', db_path + '-wal', db_path + '-shm')
@@ -127,11 +137,23 @@ def main():
             input=old_db.read_bytes())
 
         adb('install', '-r', new_apk)
+        adb('shell', 'pm', 'grant', new_app, 'android.permission.POST_NOTIFICATIONS')
         launch(new_app)
         database_path(new_app)
         time.sleep(8)
         assert output('shell', 'pidof', new_app), 'The upgraded app did not stay open'
-        snapshot(new_app, db_path, new_db)
+        def preferences():
+            return output('shell', 'run-as', new_app, 'cat', 'shared_prefs/FlutterSharedPreferences.xml')
+
+        for _ in range(60):
+            prefs = preferences()
+            if 'reminders.refill.ready' in prefs and marker + '-plan' in prefs:
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError('No foreground medication schedule was recorded')
+        print('PASS: upgrade registered reminders for the existing course')
+        snapshot(new_app, db_path, new_db, stop=False)
         with sqlite3.connect(new_db) as db:
             assert db.execute('PRAGMA quick_check').fetchone() == ('ok',)
             restored = db.execute(
@@ -141,7 +163,26 @@ def main():
         assert restored is not None, 'The note was lost during the upgrade'
         assert json.loads(restored[0])['title'] == title
         assert json.loads(restored[0])['plainText'] == body
+        with sqlite3.connect(new_db) as db:
+            assert db.execute('SELECT payload_json FROM entity_documents WHERE id=? AND deleted_at IS NULL',
+                              (marker + '-plan',)).fetchone() == (plan,)
     print(f'PASS: Android debug upgrade {old_version} -> {new_version}; original note retained')
+
+
+    # Put the disposable emulator app in the background, simulate normal
+    # process reclamation (not force-stop), and run the OS job immediately.
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(5)
+    adb('shell', 'am', 'kill', '--user', '0', new_app)
+    time.sleep(3)
+    assert new_app not in output('shell', 'ps', '-A'), 'App process did not exit'
+    adb('shell', 'cmd', 'jobscheduler', 'run', '-f', new_app, '4045001')
+    for _ in range(75):
+        if 'reminders.lastRefill' in preferences():
+            print('PASS: Android ran the background refill with no UI process')
+            return
+        time.sleep(1)
+    raise RuntimeError('Background reminder refresh did not complete')
 
 
 if __name__ == '__main__':

@@ -67,7 +67,7 @@ class ReminderCoordinator {
     final fa = (prefs.getString('settings.locale') ?? 'fa') == 'fa';
     final service = ReminderService.instance;
     service.lastError.value = null;
-    await service.initialize();
+    await service.initialize(background: background);
     await service.refreshTimezone();
     final now = DateTime.now();
     final due =
@@ -198,7 +198,7 @@ class ReminderCoordinator {
         quickAddTitle: fa ? 'ثبت سریع' : 'Quick add',
         quickAddLabel: fa ? 'افزودن' : 'Add',
       ),
-      hideSensitive: prefs.getBool('widgets.hideSensitive.v1') ?? false,
+      hideSensitive: prefs.getBool('widgets.hideSensitive.v1') ?? true,
     );
   }
 

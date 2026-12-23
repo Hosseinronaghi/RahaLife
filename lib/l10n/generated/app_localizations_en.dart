@@ -577,11 +577,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get multiDevice => 'Multiple devices';
 
   @override
-  String get signOut => 'Sign out';
+  String get signOut => 'Sign out of local profile';
 
   @override
   String get localAccountNotice =>
-      'This account is currently stored on this device and is ready for the next sync release.';
+      'Your profile stays on this device. Enable app lock in Settings to protect your data.';
 
   @override
   String get password => 'Password';
@@ -1224,7 +1224,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get systemShare => 'Share with other apps';
 
   @override
-  String get shareQueued => 'Share queued for synchronization.';
+  String get shareQueued => 'Saved locally. Nothing was sent to the recipient.';
 
   @override
   String get messagesTitle => 'Messages';
@@ -1242,7 +1242,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get send => 'Send';
 
   @override
-  String get pendingSync => 'Pending sync';
+  String get pendingSync => 'Saved on device';
 
   @override
   String get deliveredLocal => 'Saved locally';
@@ -1252,7 +1252,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messageOfflineHint =>
-      'Messages are stored offline for now. Delivery between users starts after a compatible collaboration service is selected and enabled.';
+      'This conversation stays on this device. Use Connections to message other people.';
 
   @override
   String get shareItemInMessage => 'Send an app item';
@@ -1434,7 +1434,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncPrototypeNote =>
-      'Raha Sync is local-first and provider-based. Local backup and personal storage targets are usable now; full record sync for every module is enabled after the Drift repository migration.';
+      'Signing out of this profile keeps local data. Manage cloud connections and server sessions separately.';
 
   @override
   String get localQueue => 'Local queue';

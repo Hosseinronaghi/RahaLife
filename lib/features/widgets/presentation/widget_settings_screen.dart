@@ -18,13 +18,13 @@ final widgetPrivacyProvider =
     );
 
 class WidgetPrivacyNotifier extends StateNotifier<bool> {
-  WidgetPrivacyNotifier() : super(false) {
+  WidgetPrivacyNotifier() : super(true) {
     _load();
   }
   static const _key = 'widgets.hideSensitive.v1';
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(_key) ?? false;
+    state = prefs.getBool(_key) ?? true;
   }
 
   Future<void> setValue(bool value) async {

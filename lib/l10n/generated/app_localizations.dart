@@ -1229,13 +1229,13 @@ abstract class AppLocalizations {
   /// No description provided for @signOut.
   ///
   /// In en, this message translates to:
-  /// **'Sign out'**
+  /// **'Sign out of local profile'**
   String get signOut;
 
   /// No description provided for @localAccountNotice.
   ///
   /// In en, this message translates to:
-  /// **'This account is currently stored on this device and is ready for the next sync release.'**
+  /// **'Your profile stays on this device. Enable app lock in Settings to protect your data.'**
   String get localAccountNotice;
 
   /// No description provided for @password.
@@ -2483,7 +2483,7 @@ abstract class AppLocalizations {
   /// No description provided for @shareQueued.
   ///
   /// In en, this message translates to:
-  /// **'Share queued for synchronization.'**
+  /// **'Saved locally. Nothing was sent to the recipient.'**
   String get shareQueued;
 
   /// No description provided for @messagesTitle.
@@ -2519,7 +2519,7 @@ abstract class AppLocalizations {
   /// No description provided for @pendingSync.
   ///
   /// In en, this message translates to:
-  /// **'Pending sync'**
+  /// **'Saved on device'**
   String get pendingSync;
 
   /// No description provided for @deliveredLocal.
@@ -2537,7 +2537,7 @@ abstract class AppLocalizations {
   /// No description provided for @messageOfflineHint.
   ///
   /// In en, this message translates to:
-  /// **'Messages are stored offline for now. Delivery between users starts after a compatible collaboration service is selected and enabled.'**
+  /// **'This conversation stays on this device. Use Connections to message other people.'**
   String get messageOfflineHint;
 
   /// No description provided for @shareItemInMessage.
@@ -2885,7 +2885,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncPrototypeNote.
   ///
   /// In en, this message translates to:
-  /// **'Raha Sync is local-first and provider-based. Local backup and personal storage targets are usable now; full record sync for every module is enabled after the Drift repository migration.'**
+  /// **'Signing out of this profile keeps local data. Manage cloud connections and server sessions separately.'**
   String get syncPrototypeNote;
 
   /// No description provided for @localQueue.

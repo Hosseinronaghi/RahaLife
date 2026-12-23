@@ -1,3 +1,26 @@
+# Raha Life 1.0.0+4046
+
+This Android delivery starts from v0.12.1+4032. Each build number below identifies a source checkpoint. Intermediate builds were not published for installation.
+
+| Source version | Change |
+| --- | --- |
+| 0.12.2+4033 | Block replacement after incomplete loads, snapshot SQLite before schema upgrades, prioritize daily medication |
+| 0.12.3+4034 | Verify two generations of WebDAV and S3 archives and reduce large encrypted envelope overhead |
+| 0.12.4+4035 | Retain invalid incoming records, bound response sizes, constrain cleartext HTTP and deduplicate queue seeds |
+| 0.13.0+4036 | Add optional Android app lock and isolate production signing from build jobs |
+| 0.13.1+4037 | Support authenticated encryption of record payloads with independent workspace keys |
+| 0.13.2+4038 | Refresh rejected cloud authorization once and guard disconnected accounts |
+| 0.14.0+4039 | Unify navigation and responsive module cards in both themes |
+| 0.14.1+4040 | Index events and clamp recurring month-end dates |
+| 0.14.2+4041 | Search in notes and projects, build file rows on demand, simplify capture |
+| 0.14.3+4042 | Separate actual payment and due dates, support linked Gregorian and Solar Hijri installments |
+| 0.14.4+4043 | Preserve medication IDs when editing and support multiple daily times, alternating days and explicit inventory units |
+| 0.15.0+4044 | Separate backup, cloud and sync views and bound habit statistics |
+| 0.16.0+4045 | Add periodic Android refill, validate course data, retain explicit deletes and refresh related conflicts |
+| 1.0.0+4046 | Clarify local messaging, harden privacy defaults, check reminder registration and headless refill during Android upgrades |
+
+## Earlier releases
+
 ## 0.10.0-dev.5+21 — stabilization
 - Protect rich note drafts while their records load or change elsewhere.
 - Keep pending conflicts off the upload queue, bind authorization to the destination, and order server commits per account.

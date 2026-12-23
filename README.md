@@ -1,16 +1,8 @@
-> **۰٫۱۰٫۰-dev.5+۲۱ — نسخهٔ تثبیت.** وضعیت و محدودیت‌های معتبر در [گزارش نسخه](docs/v010/STATUS_FA.md) آمده‌اند؛ مطالب نسخه‌های قبلی پایین این صفحه تاریخی‌اند.
+# رها لایف | Raha Life 1.0.0+4046
 
-# Raha Life 0.9.0 — review build
+نسخهٔ اندروید ARM64 بر پایهٔ کد منتشرشدهٔ 0.12.1+4032 ساخته می‌شود. [راهنمای ارتقا، حریم خصوصی و محدودیت‌ها](docs/ANDROID_100_FA.md) و [تاریخچهٔ تغییرات](CHANGELOG.md) وضعیت این شاخه را توضیح می‌دهند.
 
-Start with [START_HERE_FA.txt](START_HERE_FA.txt) and [RELEASE_0.9_FA.md](RELEASE_0.9_FA.md). This is not a claim that all requested features or native release validation are complete.
-
-# Raha Life — 0.8.0+15 (review candidate)
-
-Persian/English, local-first life organizer built with Flutter. This source delivery includes a working release web build configuration, upgraded record synchronization, revised responsive UI and expanded feature screens. It is a development review candidate, not a certified production release.
-
-**Persian change report, scope and remaining acceptance work:** [docs/RELEASE_0.8_FA.md](docs/RELEASE_0.8_FA.md)
-
-**Executed checks:** [docs/VALIDATION_0.8.md](docs/VALIDATION_0.8.md)
+This branch targets Android ARM64. Builds use Flutter 3.47.0, the committed dependency lockfile and the Android platform configuration in `tool/`. See [the build workflow](.github/workflows/android-offline-signing.yml) and [the upgrade check](.github/workflows/android-upgrade-preview.yml). Production signing takes place outside the build runner. An unsigned CI artifact cannot be installed. Verify the signed package against `tool/android_release_cert.sha256`.
 
 ## Run
 
@@ -38,16 +30,10 @@ Serve `build/web/` through an HTTP server; opening index.html via `file://` is u
 
 ## Data and hosting
 
-Local schema 7 uses entity documents, durable changes, tombstones and vector clocks. Upload acknowledgements reference exact change IDs; concurrent record edits become conflicts. Backups contain logical records and merge conservatively. Keep a separate recovery key and test restoration before replacing a real installation.
+The local SQLite schema is version 8. Backups and record sync have separate credentials and recovery procedures. The PHP service is optional. See the [hosting guide](server/shared-hosting/README.md). External file providers support backup and restore. Only the Raha server and compatible HTTP APIs support incremental record sync.
 
-Server **protocol 3** requires the matching PHP code and database upgrade. See [server/shared-hosting/README.md](server/shared-hosting/README.md). Old architecture documents describe historical releases and do not override the 0.8 report.
+See the latest commit's Flutter, server, Android package and emulator workflows for actual results. An emulator run uses synthetic records and a disposable test identity. It does not certify physical devices or other platforms.
 
-Supported record sync: the bundled Raha server or a compatible HTTPS API. WebDAV, Nextcloud, S3 and SFTP are backup targets. OS file-provider flows do not imply direct OAuth live sync with cloud providers.
+## Historical documents
 
-## Validation boundaries
-
-No APK/IPA or production signing was produced. MySQL/HTTP integration, real mobile notifications/widgets, cross-device end-to-end runs, and actual AI service credentials still need environment validation. `server/tests/http_smoke.py` and `.github/workflows/server-ci.yml` prepare the server integration gate.
-
-The current collaboration UI shares independent snapshots; it is not a live shared workspace. The bookmark extension exports HTML on explicit action. The full UI and specialized edit forms still have follow-up work, listed in the Persian report.
-
-Android releases must update the previous install without removing it: retain the application ID and original signing key, increase the version code, and test data preservation. See [Android release signing](docs/ANDROID_RELEASE_SIGNING.md).
+Earlier reports and screenshots in `docs/` refer to their named builds. Their validation scope does not extend to 1.0.
