@@ -39,6 +39,8 @@ jobs:
       - run: php server/tests/backup_store_test.php
       - name: Fresh database
         run: mysql -h 127.0.0.1 -uroot -ptest-only-password raha_test < server/shared-hosting/install.sql
+      - name: Check offline maintenance with synthetic records only
+        run: php server/tests/maintenance_test.php
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.0'

@@ -22,16 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Report Android release readiness without exposing credentials
-        if: github.event_name == 'push'
-        env:
-          READY: ${{ vars.RAHA_ANDROID_RELEASE_CERT_SHA256 != '' && secrets.RAHA_ANDROID_KEYSTORE_BASE64 != '' && secrets.RAHA_ANDROID_KEYSTORE_PASSWORD != '' && secrets.RAHA_ANDROID_KEY_ALIAS != '' && secrets.RAHA_ANDROID_KEY_PASSWORD != '' }}
-        run: |
-          if [ "$READY" = "true" ]; then
-            echo "Android signing configuration present. Actual signer check required."
-          else
-            echo "::warning::Android signing configuration incomplete. Signed release blocked."
-          fi
+      - name: Check the public Android certificate pin
+        run: grep -Eq '^[0-9a-f]{64}$' tool/android_release_cert.sha256
       - name: Check complete release source
         run: python tool/check_source_integrity.py && python3 tool/check_app_version.py
       - name: Test release signer checks with disposable fixtures

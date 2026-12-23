@@ -7,6 +7,7 @@ return [
     'api_token' => 'CHANGE_TO_A_LONG_RANDOM_TOKEN',
     'storage_dir' => __DIR__ . '/storage',
     'max_backup_bytes' => 268435456, // 256 MB
+    'max_sync_history_bytes' => 0, // Per-account payload budget. Zero disables it.
     'keep_backup_versions' => 7,
     'session_days' => 7,
     'api_requests_per_minute' => 300,
