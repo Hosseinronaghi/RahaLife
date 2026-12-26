@@ -3,7 +3,7 @@ name: Verify Android upgrade on emulator
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/rahalife-4059', 'review/raha-4058-recheck', 'review/raha-4058', 'review/raha-rust-2', 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
+    branches: ['qa/upgrade-4059', main, 'release/rahalife-4059', 'review/raha-4058-recheck', 'review/raha-4058', 'review/raha-rust-2', 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
 
 permissions:
   contents: read

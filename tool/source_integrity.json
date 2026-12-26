@@ -1,6 +1,6 @@
 {
   ".github/workflows/android-offline-signing.yml": "48c693eea986b0fd242be416a6cf3df16cd6a26d04521c810c5b89f2ab9a5da3",
-  ".github/workflows/android-upgrade-preview.yml": "bed044e106eee5484dd65c7bfff22418eb794f5b6cdb0383efecdc2259425d69",
+  ".github/workflows/android-upgrade-preview.yml": "b09f90707811d70d1c6768f54f118c58b85ac0038f79beb4e44a396ceada5502",
   ".github/workflows/apple-signed-preview.yml": "c1c9fa4fa2830ec35a06d518ab67d36d42a99cfc4c806e792cd20f5f18bbf024",
   ".github/workflows/build-apple.yml": "781a86e6f751b46624fc3c3a40d178b89125a7c40f09665e676c4390f8dfd6fe",
   ".github/workflows/build-extended-platforms.yml": "a9482ea3f98236c79e35e0727657090e42897efd3363a66a3b64ee294ea4bc17",
@@ -369,7 +369,7 @@
   "tool/sign_apple_release.sh": "33b32eb665f5afdf08e5b4ed5e66209546ea6ed0d106a3c1b234f911427e7de9",
   "tool/sign_offline_android.py": "df67f9ed7dbe4068d388387d225168a94ae1447616b3262f42f0e98423b20e2d",
   "tool/test_android_key.py": "e52f49a1401411afb2ed1ff1dd78c0a83f205a80640e2101a5f34ff2d67bf383",
-  "tool/test_android_upgrade.py": "e2e22d9ebdc1941e582fe7dd956dddebef0143aee7f6817addac215ed04c20e2",
+  "tool/test_android_upgrade.py": "f5cd25c9779f84af4e3a9be030eb2fe4149cfb8304bbb4611e5364775df153fb",
   "tool/test_branding.py": "17ec6f14998cbedf2763b207eb118f5cfcd53810efad8c6889245953d8e63a1f",
   "tool/test_legacy_recovery.py": "0e788abaad11559e92b6a51c654b137f4cba8eacd4259468dc18ad226a6838da",
   "tool/test_verify_android_upgrade.py": "2811badde09a30a7ae8241e1a70088f8b71bb0e5a4dc98777145bc1d055e14ee",
