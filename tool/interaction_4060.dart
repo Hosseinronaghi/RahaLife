@@ -128,6 +128,16 @@ void main() {
       (await SharedPreferences.getInstance()).getInt('saying.2026-12-26'),
       3,
     );
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
+    await mount(t, DailyCard(today: DateTime(2026, 12, 28)));
+    await tap(t, find.byType(PopupMenuButton<int>));
+    await tap(t, find.text('جست‌وجو در گنجینه'));
+    await tap(t, find.text('سخن'));
+    await t.enterText(find.byType(TextField), 'سعدی');
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.copy_outlined), findsWidgets);
+    await capture(t, 'search');
   });
   testWidgets('Persian catalog bilingual search and basket duplicate guard', (
     t,
@@ -243,16 +253,6 @@ void main() {
     );
     await tap(t, find.text('پاک کردن'));
     expect(find.text('تهوع'), findsOneWidget);
-  });
-  testWidgets('reading search by author', (t) async {
-    await mount(t, DailyCard(today: DateTime(2026, 12, 28)));
-    await tap(t, find.byType(PopupMenuButton<int>));
-    await tap(t, find.text('جست‌وجو در گنجینه'));
-    await tap(t, find.text('سخن'));
-    await t.enterText(find.byType(TextField), 'سعدی');
-    await t.pumpAndSettle();
-    expect(find.byIcon(Icons.copy_outlined), findsWidgets);
-    await capture(t, 'search');
   });
   testWidgets('catalog edits unit and icon before adding', (t) async {
     const list = ShoppingListData(id: 'x', title: 'title', items: []);
