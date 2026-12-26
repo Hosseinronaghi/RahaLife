@@ -1,4 +1,6 @@
 import 'cycle_gate.dart';
+import 'contexts.dart';
+import '../../../core/widgets/calendar_date_picker.dart';
 import '../../../core/security/device_gate.dart';
 import 'day_journal.dart';
 import '../../../core/widgets/retained_popup.dart';
@@ -26,7 +28,10 @@ class CycleScreen extends ConsumerWidget {
     final logs = ref.watch(cycleProvider);
     final hideSensitive = ref.watch(cyclePrivacyProvider);
     final fa = locale.languageCode == 'fa';
-    final forecast = CycleForecast.fromLogs(logs);
+    final tracking = ref.watch(contextProvider);
+    final mode = tracking.valueOrNull;
+    final eligible = mode?.usable(logs) ?? <CycleLog>[];
+    final forecast = CycleForecast.fromLogs(eligible);
     final conflicts =
         (ref.watch(agendaProvider).asData?.value ?? <AgendaItem>[])
             .where(
@@ -69,10 +74,19 @@ class CycleScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
           DayJournal(
-            logs: logs,
+            logs: eligible,
+            mode: mode?.mode ?? 5,
+            configure: mode == null ? null : () => chooseContext(context, mode),
             private: hideSensitive,
             add: () => showCycleForm(context, ref),
           ),
+          if (tracking.hasError)
+            TextButton(
+              onPressed: () => ref.invalidate(contextProvider),
+              child: Text(
+                fa ? 'بارگیری دوبارهٔ حالت پیگیری' : 'Reload tracking mode',
+              ),
+            ),
           if (!hideSensitive && forecast != null)
             Card(
               child: Padding(
@@ -118,7 +132,7 @@ class CycleScreen extends ConsumerWidget {
                 ),
               ),
             ),
-          if (conflicts.isNotEmpty)
+          if (!hideSensitive && conflicts.isNotEmpty)
             Card(
               child: Column(
                 children: [
@@ -145,7 +159,9 @@ class CycleScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          if (logs.isEmpty)
+          if (hideSensitive)
+            const SizedBox.shrink()
+          else if (logs.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -201,8 +217,30 @@ class CycleScreen extends ConsumerWidget {
                         ),
                   trailing: IconButton(
                     tooltip: l10n.delete,
-                    onPressed: () =>
-                        ref.read(cycleProvider.notifier).delete(log.id),
+                    onPressed: () async {
+                      final yes = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          title: Text(
+                            fa ? 'این دوره حذف شود؟' : 'Delete this period?',
+                          ),
+                          content: Text(compactDualDate(log.startDate, locale)),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(c),
+                              child: Text(fa ? 'لغو' : 'Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(c, true),
+                              child: Text(l10n.delete),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (yes == true && context.mounted) {
+                        ref.read(cycleProvider.notifier).delete(log.id);
+                      }
+                    },
                     icon: const Icon(Icons.delete_outline_rounded),
                   ),
                 ),
@@ -287,6 +325,8 @@ Future<void> showCycleForm(
   CycleLog? log,
 }) async {
   final l10n = AppLocalizations.of(context);
+  final tracking = ref.read(contextProvider).valueOrNull;
+  final predicts = tracking?.mode == 0;
   var start = log?.startDate ?? DateTime.now();
   DateTime? end = log?.endDate;
   var flow = log?.flow ?? FlowIntensity.medium;
@@ -340,10 +380,13 @@ Future<void> showCycleForm(
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () async {
-                          final value = await showDatePicker(
-                            context: context,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime(2120),
+                          final value = await showCalendarDatePicker(
+                            context,
+                            calendar: locale.languageCode == 'fa'
+                                ? 'jalali'
+                                : 'gregorian',
+                            firstDate: DateTime(1900),
+                            lastDate: DateTime.now(),
                             initialDate: start,
                           );
                           if (value != null) setState(() => start = value);
@@ -358,10 +401,13 @@ Future<void> showCycleForm(
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () async {
-                          final value = await showDatePicker(
-                            context: context,
+                          final value = await showCalendarDatePicker(
+                            context,
+                            calendar: locale.languageCode == 'fa'
+                                ? 'jalali'
+                                : 'gregorian',
                             firstDate: start,
-                            lastDate: DateTime(2120),
+                            lastDate: DateTime.now(),
                             initialDate: end ?? start,
                           );
                           if (value != null) setState(() => end = value);
@@ -449,44 +495,46 @@ Future<void> showCycleForm(
                   decoration: InputDecoration(labelText: l10n.notes),
                 ),
                 const SizedBox(height: 14),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    locale.languageCode == 'fa'
-                        ? 'یادآوری خصوصیِ هم‌زمانی برنامه‌ها'
-                        : 'Private overlap reminders',
-                  ),
-                  subtitle: Text(
-                    locale.languageCode == 'fa'
-                        ? 'یک روز قبل؛ عنوان اعلان بدون جزئیات چرخه است.'
-                        : 'One day before, with a discreet notification title.',
-                  ),
-                  value: conflictReminders,
-                  onChanged: (v) => setState(() => conflictReminders = v),
-                ),
-                ReminderEditor(
-                  plan: reminder,
-                  allowedBeforeMinutes: const [0, 1440, 2880, 4320, 10080],
-                  repeatOptions: const [ReminderRepeat.none],
-                  onChanged: (value) => setState(() => reminder = value),
-                ),
-                if (reminder.enabled) ...[
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final selected = await showTimePicker(
-                        context: context,
-                        initialTime: reminderTime,
-                      );
-                      if (selected != null) {
-                        setState(() => reminderTime = selected);
-                      }
-                    },
-                    icon: const Icon(Icons.schedule_rounded),
-                    label: Text(
-                      localizeDigits(reminderTime.format(context), locale),
+                if (predicts) ...[
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      locale.languageCode == 'fa'
+                          ? 'یادآوری خصوصیِ هم‌زمانی برنامه‌ها'
+                          : 'Private overlap reminders',
                     ),
+                    subtitle: Text(
+                      locale.languageCode == 'fa'
+                          ? 'یک روز قبل؛ عنوان اعلان بدون جزئیات چرخه است.'
+                          : 'One day before, with a discreet notification title.',
+                    ),
+                    value: conflictReminders,
+                    onChanged: (v) => setState(() => conflictReminders = v),
                   ),
+                  ReminderEditor(
+                    plan: reminder,
+                    allowedBeforeMinutes: const [0, 1440, 2880, 4320, 10080],
+                    repeatOptions: const [ReminderRepeat.none],
+                    onChanged: (value) => setState(() => reminder = value),
+                  ),
+                  if (reminder.enabled) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final selected = await showTimePicker(
+                          context: context,
+                          initialTime: reminderTime,
+                        );
+                        if (selected != null) {
+                          setState(() => reminderTime = selected);
+                        }
+                      },
+                      icon: const Icon(Icons.schedule_rounded),
+                      label: Text(
+                        localizeDigits(reminderTime.format(context), locale),
+                      ),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 18),
                 FilledButton(
@@ -498,6 +546,24 @@ Future<void> showCycleForm(
                             locale.languageCode == 'fa'
                                 ? 'پایان نباید قبل از شروع باشد.'
                                 : 'End cannot precede start.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    if (ref
+                        .read(cycleProvider)
+                        .any(
+                          (e) =>
+                              e.id != log?.id &&
+                              DateUtils.isSameDay(e.startDate, start),
+                        )) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            locale.languageCode == 'fa'
+                                ? 'دوره‌ای با این تاریخ شروع ثبت شده است.'
+                                : 'A period already starts on this date.',
                           ),
                         ),
                       );
@@ -523,7 +589,8 @@ Future<void> showCycleForm(
                     final forecast = CycleForecast.fromLogs(
                       ref.read(cycleProvider),
                     );
-                    if ((reminder.enabled || conflictReminders) &&
+                    if (predicts &&
+                        (reminder.enabled || conflictReminders) &&
                         forecast?.hasEnoughHistory == true) {
                       await ReminderService.instance.requestPermissions();
                       // Persisted data is reconciled by ReminderCoordinator.

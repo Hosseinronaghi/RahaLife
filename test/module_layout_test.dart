@@ -1,3 +1,4 @@
+import 'package:raha_life/features/profile/presentation/profile_screen.dart';
 import 'package:raha_life/features/sync/presentation/sync_center_screen.dart';
 import 'package:raha_life/core/sync/providers/backup_target.dart';
 import 'package:raha_life/core/persistence/drift_entity_repository.dart';
@@ -80,6 +81,9 @@ void main() {
             key: boundary,
             child: ProviderScope(
               overrides: [
+                displayProfileProvider.overrideWith(
+                  (ref) => Stream.value(<String, dynamic>{'name': 'حسین'}),
+                ),
                 syncSettingsProvider.overrideWith(
                   (ref) => SyncSettingsNotifier(boot: false),
                 ),

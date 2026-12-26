@@ -3,7 +3,7 @@ name: Build Raha Life
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/rahalife-4059', 'review/raha-4058', 'review/raha-rust-2', master, 'review/v0.10.0-dev.5']
+    branches: [main, 'release/rahalife-4060', 'review/raha-4058', 'review/raha-rust-2', master, 'review/v0.10.0-dev.5']
     tags: ['v*']
 
 permissions:
@@ -104,27 +104,27 @@ jobs:
           retention-days: 30
 
 
-      - name: Validate new Store layout and check migration from portable 4058
-        if: github.ref == 'refs/heads/release/rahalife-4059'
+      - name: Validate new Store layout and check migration from portable 4059
+        if: github.ref == 'refs/heads/release/rahalife-4060'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.0.0 --repo Hosseinronaghi/RahaLife -p '*Windows-x64.zip' -O old.zip
-          if ((Get-FileHash old.zip).Hash -ne '32aaeb895d8e8a7497df53f1747908e415d3423d786533a8b72554b4ab6f1625') { throw 'Unexpected old payload' }
+          gh release download v2.1.0 --repo Hosseinronaghi/RahaLife -p '*Windows-x64.zip' -O old.zip
+          if ((Get-FileHash old.zip).Hash -ne '0bfc0aeda5d47a80b026d654afec5e442bd6a48a50ebb386821e13c6db4eec37') { throw 'Unexpected old payload' }
           Expand-Archive old.zip old
           Expand-Archive release/Raha-Life-Windows-x64-portable.zip payload
           mkdir out
           ./tool/windows_store/kit.ps1
           python tool/windows_store/upgrade.py
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/release/rahalife-4059'
+        if: github.ref == 'refs/heads/release/rahalife-4060'
         with:
           name: StoreKit
           path: out/*StoreKit.zip
           if-no-files-found: error
   web:
-    if: github.ref != 'refs/heads/release/rahalife-4059' && github.ref != 'refs/heads/review/raha-rust-2' && github.ref != 'refs/heads/review/raha-4058'
+    if: github.ref != 'refs/heads/release/rahalife-4060' && github.ref != 'refs/heads/review/raha-rust-2' && github.ref != 'refs/heads/review/raha-4058'
     name: Web release package
     runs-on: ubuntu-latest
     timeout-minutes: 45

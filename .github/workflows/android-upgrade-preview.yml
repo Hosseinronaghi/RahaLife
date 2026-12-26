@@ -3,7 +3,7 @@ name: Verify Android upgrade on emulator
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/rahalife-4059', 'review/raha-4058-recheck', 'review/raha-4058', 'review/raha-rust-2', 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
+    branches: [main, 'release/rahalife-4060', 'review/raha-4058-recheck', 'review/raha-4058', 'review/raha-rust-2', 'review/rahalife-delivery', 'review/rahalife-upgrade', 'review/v0.10.0-dev.5', 'review/rahalife-4026', 'review/rahalife-4027', 'review/rahalife-4028']
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
         baseline:
           - 876c16a76b244db2589084e6f9894d4aa85e1299
           - ca6d811fc68f67c752a46b12767c7bb2afc19132
-          - 7edd4e9ea0c38bcf433dc6c91cd708051de30d1f
+          - 2f380e5e0e8884a940f0eb9a0ce53f4a5e28ed27
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

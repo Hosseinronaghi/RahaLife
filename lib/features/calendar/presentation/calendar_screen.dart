@@ -42,9 +42,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   String? _language;
   int _revision = 0;
 
+  void visibilityChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    eventFilter.addListener(visibilityChanged);
+  }
+
+  @override
+  void dispose() {
+    eventFilter.removeListener(visibilityChanged);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_language == null) loadEventFilter();
     final language = Localizations.localeOf(context).languageCode;
     if (_language == language) return;
     final initial = _language == null;
@@ -358,7 +375,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Observances(selected),
+                    Observances(selected, select: select),
                     _SelectedDayAgenda(date: selected, entries: entries),
                     const SizedBox(height: 12),
                     ModuleBand(
@@ -524,10 +541,16 @@ class _Days extends StatelessWidget {
             final active = DateUtils.isSameDay(date, selected);
             final current = DateUtils.isSameDay(date, today);
             final enabled = !date.isBefore(first) && !date.isAfter(last);
+            final holiday = dayEvents(
+              date,
+              hidden: eventFilter.value,
+            ).any((e) => e.$6);
             final ink = active
                 ? scheme.onPrimary
                 : current
                 ? scheme.onPrimaryContainer
+                : holiday
+                ? scheme.error
                 : scheme.onSurface;
             final value = system.parts(date);
             final hasEvents =

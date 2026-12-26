@@ -1,5 +1,9 @@
 import '../../calendar/domain/calendar_system.dart';
 import 'dart:math' as math;
+import 'contexts.dart';
+import 'cycle_gate.dart';
+import 'cycle_report.dart';
+import '../../../core/security/device_gate.dart';
 import 'package:flutter/material.dart';
 import '../../../core/persistence/drift_entity_repository.dart';
 import '../../../core/widgets/calendar_date_picker.dart';
@@ -103,10 +107,14 @@ class DayJournal extends StatefulWidget {
     required this.logs,
     required this.add,
     required this.private,
+    this.mode = 0,
+    this.configure,
   });
   final List<CycleLog> logs;
   final VoidCallback add;
   final bool private;
+  final int mode;
+  final VoidCallback? configure;
   @override
   State<DayJournal> createState() => _DayJournalState();
 }
@@ -182,6 +190,17 @@ class _DayJournalState extends State<DayJournal> {
         .join(fa ? '، ' : ', ');
   }
 
+  Future<void> editSigns() async {
+    final key = 'mode.${widget.mode}', base = row;
+    final updated = await chooseSigns(
+      context,
+      widget.mode,
+      ((base?[key] as List?) ?? []).whereType<int>().toList(),
+    );
+    if (updated == null || !mounted) return;
+    await commit(base, {key: updated.isEmpty ? null : updated});
+  }
+
   Future<void> edit(int i) async {
     final field = fields[i], key = field.$1, base = row;
     Object? v = base?[key];
@@ -199,6 +218,9 @@ class _DayJournalState extends State<DayJournal> {
       _ => <String, String>{},
     };
     final values = {for (final k in extras.keys) k: base?[k]?.toString() ?? ''};
+    final zones = {
+      if (base?['zones'] is List) ...(base!['zones'] as List).whereType<int>(),
+    };
     final choices = (fa ? field.$6 : field.$7).split('|');
     final symptoms = {if (v is List) ...v.whereType<int>()};
     String? error;
@@ -221,6 +243,12 @@ class _DayJournalState extends State<DayJournal> {
                   divisions: 10,
                   value: (v as num? ?? 0).toDouble(),
                   onChanged: (x) => set(() => v = x.round()),
+                ),
+                PainMap(
+                  selected: zones,
+                  onToggle: (j) => set(() {
+                    if (!zones.add(j)) zones.remove(j);
+                  }),
                 ),
               ] else if (i >= 7)
                 TextFormField(
@@ -279,6 +307,7 @@ class _DayJournalState extends State<DayJournal> {
                 onPressed: () {
                   v = null;
                   values.clear();
+                  zones.clear();
                   Navigator.pop(c, true);
                 },
                 child: Text(t('پاک کردن', 'Clear')),
@@ -322,15 +351,26 @@ class _DayJournalState extends State<DayJournal> {
       ),
     );
     if (accepted != true || !mounted) return;
-    setState(() => busy = true);
-    final id = journalId(date);
-    final next = <String, Object?>{
-      ...?base,
-      'id': id,
+    await commit(base, {
       key: v,
+      if (i == 1) 'zones': zones.isEmpty ? null : zones.toList(),
       for (final k in extras.keys)
         k: values[k]?.isNotEmpty == true ? values[k] : null,
-    }..removeWhere((k, x) => x == null);
+    });
+  }
+
+  Future<void> commit(
+    Map<String, Object?>? base,
+    Map<String, Object?> changes,
+  ) async {
+    setState(() => busy = true);
+    final id = journalId(date);
+    final next = <String, Object?>{...?base, 'id': id, ...changes}
+      ..removeWhere((k, x) => x == null);
+    if (base == null && next.length == 1) {
+      setState(() => busy = false);
+      return;
+    }
     try {
       await repo.atomic(() async {
         if (base == null) {
@@ -395,6 +435,12 @@ class _DayJournalState extends State<DayJournal> {
                 if (i == 0) {
                   return Column(
                     children: [
+                      if (days.isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () => exportSummary(c, days),
+                          icon: const Icon(Icons.picture_as_pdf_outlined),
+                          label: Text(t('گزارش PDF', 'PDF summary')),
+                        ),
                       Wrap(
                         spacing: 6,
                         children: [
@@ -501,66 +547,86 @@ class _DayJournalState extends State<DayJournal> {
             child: Column(
               children: [
                 if (!hide) ...[
-                  Center(
-                    child: CustomPaint(
-                      painter: _Ring(
-                        count,
-                        day ?? 0,
-                        forecast?.durationDays ?? 0,
-                        scheme.outlineVariant,
-                        estimated,
+                  if (widget.configure != null)
+                    TextButton.icon(
+                      onPressed: widget.configure,
+                      icon: const Icon(Icons.tune),
+                      label: Text(
+                        fa ? modes[widget.mode].$1 : modes[widget.mode].$2,
                       ),
-                      child: SizedBox.square(
-                        dimension: 204,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.spa_outlined,
-                                    color: Color(0xffda698e),
-                                    size: 30,
-                                  ),
-                                  Text(
-                                    day == null
-                                        ? t('چرخهٔ من', 'My cycle')
-                                        : t(
-                                            'روز ${digits(day)} چرخه',
-                                            'Day $day',
-                                          ),
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                  Text(
-                                    has
-                                        ? t(
-                                            'چرخهٔ تقریبی ${digits(count)} روزه',
-                                            'Estimated $count days',
-                                          )
-                                        : t(
-                                            'سوابق کافی نیست',
-                                            'Insufficient history',
-                                          ),
-                                  ),
-                                  if (left != null && left >= 0)
-                                    Text(
-                                      t(
-                                        '${digits(left)} روز تا قاعدگی احتمالی',
-                                        'Period in ~$left days',
-                                      ),
-                                      style: TextStyle(color: scheme.primary),
+                    ),
+                  if (widget.mode != 0)
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        t(
+                          'برآورد و یادآور دوره در این حالت متوقف است.',
+                          'Period estimates and alerts are paused.',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else
+                    Center(
+                      child: CustomPaint(
+                        painter: _Ring(
+                          count,
+                          day ?? 0,
+                          forecast?.durationDays ?? 0,
+                          scheme.outlineVariant,
+                          estimated,
+                        ),
+                        child: SizedBox.square(
+                          dimension: 204,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.spa_outlined,
+                                      color: Color(0xffda698e),
+                                      size: 30,
                                     ),
-                                ],
+                                    Text(
+                                      day == null
+                                          ? t('چرخهٔ من', 'My cycle')
+                                          : t(
+                                              'روز ${digits(day)} چرخه',
+                                              'Day $day',
+                                            ),
+                                      style: theme.textTheme.titleLarge,
+                                    ),
+                                    Text(
+                                      has
+                                          ? t(
+                                              'چرخهٔ تقریبی ${digits(count)} روزه',
+                                              'Estimated $count days',
+                                            )
+                                          : t(
+                                              'سوابق کافی نیست',
+                                              'Insufficient history',
+                                            ),
+                                    ),
+                                    if (left != null && left >= 0)
+                                      Text(
+                                        t(
+                                          '${digits(left)} روز تا قاعدگی احتمالی',
+                                          'Period in ~$left days',
+                                        ),
+                                        style: TextStyle(color: scheme.primary),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                   if (estimated)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -766,6 +832,52 @@ class _DayJournalState extends State<DayJournal> {
             },
           ),
         const SizedBox(height: 12),
+        if (!hide && !busy && !failed) ...[
+          if (widget.mode > 0 && widget.mode < 5)
+            OutlinedButton.icon(
+              onPressed: editSigns,
+              icon: const Icon(Icons.checklist),
+              label: Text(
+                t('وضعیت امروز · ', 'Log · ') +
+                    (fa ? modes[widget.mode].$1 : modes[widget.mode].$2) +
+                    (row?['mode.${widget.mode}'] != null ? ' ✓' : ''),
+              ),
+            ),
+          for (int n = 1; n <= 4; n++)
+            if (row?['mode.$n'] is List)
+              Text(
+                [
+                  for (final i in (row!['mode.$n'] as List).whereType<int>())
+                    if (i >= 0 && i < signs[(n - 1).clamp(0, 2)].length)
+                      fa
+                          ? signs[(n - 1).clamp(0, 2)][i].$1
+                          : signs[(n - 1).clamp(0, 2)][i].$2,
+                ].join(fa ? '، ' : ', '),
+                textAlign: TextAlign.center,
+              ),
+          if (DeviceGate.supported)
+            OutlinedButton.icon(
+              onPressed: () async {
+                if (!CycleGate.enabled.value) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        t(
+                          'برای ثبت خصوصی ابتدا قفل چرخه را فعال کنید.',
+                          'Enable the cycle lock first.',
+                        ),
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                await privateRecord(context, date, journalId(date));
+              },
+              icon: const Icon(Icons.lock_outline),
+              label: Text(t('ثبت خصوصی رابطه', 'Private intimacy log')),
+            ),
+          const SizedBox(height: 8),
+        ],
         FilledButton.icon(
           onPressed: widget.add,
           icon: const Icon(Icons.add),
@@ -843,4 +955,109 @@ class _Ring extends CustomPainter {
       old.day != day ||
       old.duration != duration ||
       old.base != base;
+}
+
+class PainMap extends StatelessWidget {
+  const PainMap({super.key, required this.selected, required this.onToggle});
+  final Set<int> selected;
+  final ValueChanged<int> onToggle;
+  @override
+  Widget build(BuildContext c) {
+    final fa = Localizations.localeOf(c).languageCode == 'fa';
+    final labels = fa
+        ? ['سر', 'قفسهٔ سینه', 'شکم', 'لگن', 'کمر', 'ران‌ها']
+        : ['Head', 'Chest', 'Abdomen', 'Pelvis', 'Lower back', 'Thighs'];
+    const points = [
+      Offset(46, 23),
+      Offset(46, 75),
+      Offset(46, 112),
+      Offset(46, 142),
+      Offset(150, 109),
+      Offset(150, 167),
+    ];
+    return Column(
+      children: [
+        Text(fa ? 'محل درد · روبه‌رو و پشت' : 'Pain areas · front and back'),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: 196,
+            height: 222,
+            child: Stack(
+              children: [
+                const Positioned.fill(child: CustomPaint(painter: _Body())),
+                for (int n = 0; n < points.length; n++)
+                  Positioned(
+                    left: points[n].dx - 15,
+                    top: points[n].dy - 15,
+                    child: Semantics(
+                      button: true,
+                      selected: selected.contains(n),
+                      label: labels[n],
+                      child: InkWell(
+                        onTap: () => onToggle(n),
+                        child: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: selected.contains(n)
+                              ? const Color(0xffad2553)
+                              : const Color(0xff446775),
+                          child: Text(
+                            localizeDigits(n + 1, Localizations.localeOf(c)),
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 4,
+          children: [
+            for (int n = 0; n < labels.length; n++)
+              FilterChip(
+                label: Text(
+                  '${localizeDigits(n + 1, Localizations.localeOf(c))} · ${labels[n]}',
+                ),
+                selected: selected.contains(n),
+                onSelected: (_) => onToggle(n),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Body extends CustomPainter {
+  const _Body();
+  @override
+  void paint(Canvas c, Size size) {
+    final p = Paint()
+      ..color = const Color(0xffbecdd1)
+      ..strokeCap = StrokeCap.round;
+    for (final x in [46.0, 150.0]) {
+      c.drawCircle(Offset(x, 23), 19, p);
+      p.strokeWidth = 14;
+      c.drawLine(Offset(x, 39), Offset(x, 55), p);
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x - 23, 51, 46, 101),
+          const Radius.circular(19),
+        ),
+        p,
+      );
+      for (final side in [-1, 1]) {
+        p.strokeWidth = 13;
+        c.drawLine(Offset(x + 22 * side, 64), Offset(x + 36 * side, 134), p);
+        p.strokeWidth = 18;
+        c.drawLine(Offset(x + 11 * side, 143), Offset(x + 14 * side, 211), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Body old) => false;
 }

@@ -231,10 +231,27 @@ def main():
     # Put the disposable emulator app in the background, simulate normal
     # process reclamation (not force-stop), and run the OS job immediately.
     adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(5)
-    adb('shell', 'am', 'kill', '--user', '0', new_app)
-    time.sleep(3)
-    assert new_app not in output('shell', 'ps', '-A'), 'App process did not exit'
+    # ActivityManager can ignore am kill while the activity is still in
+    # transition. Retry normal background reclamation, never force-stop,
+    # and require two consecutive observations with no application process.
+    def app_processes():
+        names = output('shell', 'ps', '-A', '-o', 'NAME').splitlines()
+        return [n.strip() for n in names
+                if n.strip() == new_app or n.strip().startswith(new_app + ':')]
+
+    for attempt in range(24):
+        time.sleep(3)
+        adb('shell', 'am', 'kill', '--user', '0', new_app)
+        time.sleep(2)
+        if app_processes():
+            continue
+        time.sleep(1)
+        if not app_processes():
+            print('PASS: confirmed process exit on attempt', attempt + 1)
+            break
+    else:
+        raise AssertionError('App process did not exit: ' + str(app_processes()))
+    assert 'reminders.lastRefill' not in preferences(), 'Expected a fresh job run'
     adb('shell', 'cmd', 'jobscheduler', 'run', '-f', new_app, '4045001')
     for _ in range(75):
         if 'reminders.lastRefill' in preferences():

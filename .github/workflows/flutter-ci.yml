@@ -19,6 +19,7 @@ env:
 
 jobs:
   test:
+    if: github.ref != 'refs/heads/qa/font-4060'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -50,7 +51,7 @@ jobs:
           flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/rust_core_test.dart
       - run: flutter test --reporter expanded test/vault_test.dart test/backup_private_preferences_test.dart
       - name: Verify three full-sized attachments on a disposable disk database
-        if: github.ref == 'refs/heads/review/raha-4058-qa'
+        if: github.ref == 'refs/heads/release/rahalife-4060'
         run: flutter test --reporter expanded --dart-define=RAHA_CAPACITY=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/archive_capacity_test.dart
       - run: flutter analyze --fatal-infos
       - name: Install SQLite runtime for native tests
@@ -61,11 +62,48 @@ jobs:
         if: ${{ !cancelled() }}
 
       - name: Render app screens in both themes
-        if: github.ref == 'refs/heads/review/rahalife-4032'
+        if: github.ref == 'refs/heads/release/rahalife-4060'
         run: flutter test --dart-define=CAPTURE_MODULES=true test/module_layout_test.dart
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/review/rahalife-4032'
+        if: github.ref == 'refs/heads/release/rahalife-4060'
         with:
-          name: RahaLife-4032-UI
+          name: RahaLife-4060-UI
           path: build/*Screen-*.png
           if-no-files-found: error
+
+  interactions:
+    if: github.ref == 'refs/heads/qa/font-4060' || github.ref == 'refs/heads/release/rahalife-4060'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tool/check_source_integrity.py
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+      - run: |
+          flutter pub get
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Interactive checks using isolated in-memory data
+        run: |
+          cat >lib/core/database/database_provider.dart <<'DART'
+          import 'package:drift/native.dart';
+          import 'app_database.dart';
+          final appDatabase = AppDatabase.forTesting(NativeDatabase.memory());
+          DART
+          cp tool/interaction_4060.dart test/interactions_test.dart
+          flutter test --reporter expanded test/interactions_test.dart
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils
+          pdfinfo build/sample.pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Views-4060
+          path: |
+            build/view-*.png
+            build/sample.pdf
+          retention-days: 7

@@ -7,50 +7,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/localization/locale_formatters.dart';
 
-const sayings = [
-  [
-    'مال از بهر آسایش عمر است نه عمر از بهر گرد کردن مال.',
-    'سعدی',
-    'گلستان · باب هشتم، حکمت ۱',
-    'https://ganjoor.net/saadi/golestan/gbab8/sh1',
-  ],
-  [
-    'در میان کارهایی که می‌کنیم، برخی در اختیار ما هستند و برخی نیستند.',
-    'اپیکتتوس',
-    'ترجمهٔ آزاد · دست‌نامه، بند ۱',
-    'https://classics.mit.edu/Epictetus/epicench.html',
-  ],
-  [
-    'آدمیان از داوری خود دربارهٔ رویدادها آشفته می‌شوند.',
-    'اپیکتتوس',
-    'ترجمهٔ آزاد · دست‌نامه، بند ۵',
-    'https://classics.mit.edu/Epictetus/epicench.html',
-  ],
-  [
-    'زندگیِ نیازموده ارزش زیستن ندارد.',
-    'سقراط',
-    'ترجمهٔ آزاد · دفاعیهٔ افلاطون، ۳۸الف',
-    'https://classics.mit.edu/Plato/apology.html',
-  ],
-  [
-    'همهٔ آدمیان به سرشت خود خواهان دانستن‌اند.',
-    'ارسطو',
-    'ترجمهٔ آزاد · مابعدالطبیعه، کتاب اول، ۹۸۰الف',
-    'https://classics.mit.edu/Aristotle/metaphysics.1.i.html',
-  ],
-  [
-    'هر هنری و هر پژوهشی در پی خیری است.',
-    'ارسطو',
-    'ترجمهٔ آزاد · اخلاق نیکوماخوس، کتاب اول، ۱۰۹۴الف',
-    'https://classics.mit.edu/Aristotle/nicomachaen.1.i.html',
-  ],
-  [
-    'دیگر از اینکه انسان خوب چگونه باید باشد سخن مگو، خود چنین باش.',
-    'مارکوس اورلیوس',
-    'ترجمهٔ آزاد · تأملات، ۱۰٫۱۶',
-    'https://classics.mit.edu/Antoninus/meditations.10.ten.html',
-  ],
-];
 int dailyIndex(DateTime d, int turn, int count) =>
     (DateTime.utc(
               d.year,
@@ -70,7 +26,8 @@ class DailyCard extends StatefulWidget {
 
 class _Daily extends State<DailyCard> {
   static Future<List<List<String>>>? bank;
-  List<List<String>> poems = [];
+  List<List<String>> poems = [], sayings = [];
+  static Future<List<List<String>>>? quotes;
   SharedPreferences? prefs;
   String get key =>
       'saying.${widget.today.year}-${widget.today.month}-${widget.today.day}';
@@ -88,10 +45,18 @@ class _Daily extends State<DailyCard> {
               .map((v) => List<String>.from(v as List))
               .toList(),
         ));
+    final extra = await (quotes ??= rootBundle
+        .loadString('assets/daily/sayings.json')
+        .then(
+          (raw) => (jsonDecode(raw) as List)
+              .map((v) => List<String>.from(v as List))
+              .toList(),
+        ));
     final p = await SharedPreferences.getInstance();
     if (mounted) {
       setState(() {
         poems = data;
+        sayings = extra;
         prefs = p;
       });
     }
@@ -196,6 +161,9 @@ class _Daily extends State<DailyCard> {
                           ),
                         );
                       }
+                      if (n == 9) {
+                        browseReadings(context, poems, sayings);
+                      }
                       if (n == 7) {
                         showDialog<void>(
                           context: context,
@@ -227,6 +195,7 @@ class _Daily extends State<DailyCard> {
                               'اشتراک‌گذاری',
                               'علاقه‌مندی‌ها',
                               'اندازهٔ متن',
+                              'جست‌وجو در گنجینه',
                             ]
                           : [
                               'Both',
@@ -238,6 +207,7 @@ class _Daily extends State<DailyCard> {
                               'Share',
                               'Favorites',
                               'Text size',
+                              'Reading library',
                             ];
                       return [
                         for (int i = 0; i < opts.length; i++)
@@ -247,30 +217,19 @@ class _Daily extends State<DailyCard> {
                   ),
                 ],
               ),
-              Text(
-                item[0],
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: simple
-                      ? 'Vazirmatn'
-                      : isPoem
-                      ? 'Nastaliq'
-                      : 'Marhey',
-                  height: simple
-                      ? 1.7
-                      : isPoem
-                      ? 2.35
-                      : 1.9,
-                  fontSize:
-                      zoom *
-                      (simple
-                          ? 18
-                          : isPoem
-                          ? 25
-                          : 20),
+              if (isPoem && !simple)
+                Couplet(item[0], zoom: zoom)
+              else
+                Text(
+                  item[0],
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: simple ? 'Vazirmatn' : 'Marhey',
+                    height: simple ? 1.75 : 1.95,
+                    fontSize: zoom * (simple ? 18 : 20),
+                  ),
                 ),
-              ),
               TextButton(
                 onPressed: () => launchUrl(
                   Uri.parse(item[3]),
@@ -296,4 +255,214 @@ class _Daily extends State<DailyCard> {
       ),
     );
   }
+}
+
+class Couplet extends StatelessWidget {
+  const Couplet(this.text, {this.zoom = 1, super.key});
+  final String text;
+  final double zoom;
+  @override
+  Widget build(BuildContext c) => LayoutBuilder(
+    builder: (c, box) {
+      final lines = text
+          .split('\n')
+          .map((x) => x.trim())
+          .where((x) => x.isNotEmpty);
+      final size = MediaQuery.textScalerOf(c).scale(32 * zoom);
+      final style = TextStyle(
+        fontFamily: 'Nastaliq',
+        fontFamilyFallback: const ['Vazirmatn'],
+        fontSize: size,
+        fontWeight: FontWeight.normal,
+        letterSpacing: 0,
+        wordSpacing: 0,
+        locale: const Locale('fa'),
+        height: 2.25,
+        leadingDistribution: TextLeadingDistribution.even,
+      );
+      double width = 0;
+      for (final line in lines) {
+        final painter = TextPainter(
+          text: TextSpan(text: line, style: style),
+          textDirection: TextDirection.rtl,
+          maxLines: 1,
+        )..layout();
+        if (width < painter.width) width = painter.width;
+        painter.dispose();
+      }
+      final ratio = ((box.maxWidth - 22) / (width + 1)).clamp(.01, 1.0);
+      final scale = size * ratio;
+      final accessible = scale < 19 || (size > 40 && scale < size * .8);
+      return Semantics(
+        label: text,
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
+          child: Column(
+            children: [
+              for (final line in lines)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    line,
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.center,
+                    textScaler: TextScaler.noScaling,
+                    style: style.copyWith(fontSize: accessible ? size : scale),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> browseReadings(
+  BuildContext c,
+  List<List<String>> poems,
+  List<List<String>> quotes,
+) async {
+  final fa = Localizations.localeOf(c).languageCode == 'fa';
+  String normalize(String s) => s
+      .replaceAll(RegExp('[\u064B-\u065F\u200c ]'), '')
+      .replaceAll('ي', 'ی')
+      .replaceAll('ك', 'ک');
+  var q = '', author = '';
+  bool verse = false;
+  await showModalBottomSheet<void>(
+    context: c,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) {
+        final all = verse ? poems : quotes;
+        final subset = all
+            .where(
+              (a) =>
+                  (author == '' || author == a[1]) &&
+                  (q.isEmpty || normalize(a.take(3).join(' ')).contains(q)),
+            )
+            .toList();
+        return FractionallySizedBox(
+          heightFactor: .92,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              14,
+              16,
+              MediaQuery.viewInsetsOf(ctx).bottom + 8,
+            ),
+            child: Column(
+              children: [
+                SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      label: Text(fa ? 'سخن' : 'Sayings'),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text(fa ? 'شعر' : 'Poetry'),
+                    ),
+                  ],
+                  selected: {verse},
+                  onSelectionChanged: (v) => set(() {
+                    verse = v.first;
+                    author = '';
+                  }),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        onChanged: (s) => set(() => q = normalize(s)),
+                        decoration: InputDecoration(
+                          hintText: fa
+                              ? 'متن، نام یا منبع'
+                              : 'Text, author, source',
+                          prefixIcon: const Icon(Icons.search),
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: fa ? 'پدیدآورنده' : 'Author',
+                      icon: Icon(
+                        author.isEmpty
+                            ? Icons.filter_alt_outlined
+                            : Icons.filter_alt,
+                      ),
+                      onSelected: (v) => set(() => author = v),
+                      itemBuilder: (_) => [
+                        for (final n in {'', ...all.map((a) => a[1])})
+                          PopupMenuItem(
+                            value: n,
+                            child: Text(n.isEmpty ? (fa ? 'همه' : 'All') : n),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                Text(
+                  localizeDigits(
+                    '${subset.length}  $author',
+                    Localizations.localeOf(ctx),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: subset.length,
+                    itemBuilder: (ctx, i) {
+                      final a = subset[i];
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              if (verse)
+                                Couplet(a[0])
+                              else
+                                Text(
+                                  a[0],
+                                  textDirection: TextDirection.rtl,
+                                  textAlign: TextAlign.center,
+                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextButton(
+                                      onPressed: () => launchUrl(
+                                        Uri.parse(a[3]),
+                                        mode: LaunchMode.externalApplication,
+                                      ),
+                                      child: Text(
+                                        '${a[1]} · ${a[2]}',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: () => Clipboard.setData(
+                                      ClipboardData(text: a.join('\n')),
+                                    ),
+                                    icon: const Icon(Icons.copy_outlined),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }

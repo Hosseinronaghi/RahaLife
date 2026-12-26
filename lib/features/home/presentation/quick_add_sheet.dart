@@ -21,20 +21,27 @@ Future<void> showAddEntry(
   BuildContext context,
   HomeEntryType type, {
   String? projectId,
+  String? eventTitle,
   DateTime? initialDate,
 }) => type == HomeEntryType.birthday
     ? showBirthdayForm(context)
     : showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => _AddEntrySheet(type: type, projectId: projectId, initialDate: initialDate),
+        builder: (_) => _AddEntrySheet(
+          type: type,
+          eventTitle: eventTitle,
+          projectId: projectId,
+          initialDate: initialDate,
+        ),
       );
 
-Future<void> showQuickAdd(BuildContext context, {DateTime? initialDate}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  builder: (_) => _QuickAddMenu(initialDate),
-);
+Future<void> showQuickAdd(BuildContext context, {DateTime? initialDate}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _QuickAddMenu(initialDate),
+    );
 
 class _QuickAddMenu extends ConsumerWidget {
   const _QuickAddMenu(this.initialDate);
@@ -76,7 +83,11 @@ class _QuickAddMenu extends ConsumerWidget {
                         await navigatorContext.push('/notes/edit');
                         break;
                       default:
-                        await showAddEntry(navigatorContext, type, initialDate: initialDate);
+                        await showAddEntry(
+                          navigatorContext,
+                          type,
+                          initialDate: initialDate,
+                        );
                         break;
                     }
                   },
@@ -90,7 +101,13 @@ class _QuickAddMenu extends ConsumerWidget {
 }
 
 class _AddEntrySheet extends ConsumerStatefulWidget {
-  const _AddEntrySheet({required this.type, this.projectId, this.initialDate});
+  const _AddEntrySheet({
+    required this.type,
+    this.projectId,
+    this.initialDate,
+    this.eventTitle,
+  });
+  final String? eventTitle;
   final DateTime? initialDate;
   final HomeEntryType type;
   final String? projectId;
@@ -114,7 +131,16 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
     final now = DateTime.now();
     final d = widget.initialDate ?? now;
     _selectedDateTime = DateTime(d.year, d.month, d.day, now.hour, now.minute);
+    if (widget.eventTitle != null) {
+      _titleController.text = widget.eventTitle!;
+      _reminderPlan = const ReminderPlan(enabled: true);
+      _selectedDateTime = DateTime(d.year, d.month, d.day, 9);
+      if (DateUtils.isSameDay(now, d)) {
+        _selectedDateTime = now.add(const Duration(minutes: 30));
+      }
+    }
   }
+
   AffairKind _affairKind = AffairKind.personal;
   AppointmentKind _appointmentKind = AppointmentKind.meeting;
   String? _personId;
@@ -395,7 +421,8 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
                 ),
               ],
               const SizedBox(height: 16),
-              ButtonRows(children: [
+              ButtonRows(
+                children: [
                   OutlinedButton.icon(
                     onPressed: _selectDate,
                     icon: const Icon(Icons.calendar_today_rounded),

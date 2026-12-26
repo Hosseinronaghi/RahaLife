@@ -60,6 +60,7 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                             'attachment_blob',
                             'user_preferences',
                             'cycle_day',
+                            'cycle_mode',
                             'cycle_log',
                           ].contains(r.entityType) &&
                           (r.deletedAt != null) == trash &&

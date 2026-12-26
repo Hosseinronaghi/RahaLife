@@ -15,4 +15,4 @@ $icon.Dispose()
 ./kit/Pack.ps1 -ValidateOnly
 [IO.Compression.ZipFile]::ExtractToDirectory("$pwd/kit/validation-only.msix","$pwd/unpacked")
 Remove-Item kit/validation-only.msix,kit/layout/AppxManifest.xml
-Compress-Archive kit/* out/RahaLife-2.1.0-4059-Windows-x64-StoreKit.zip
+Compress-Archive kit/* out/RahaLife-2.2.0-4060-Windows-x64-StoreKit.zip

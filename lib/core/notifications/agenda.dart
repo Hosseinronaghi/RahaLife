@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import '../../features/cycle/domain/cycle_mode.dart';
 import '../../features/medication/domain/medication_dose.dart';
 import '../../features/cycle/domain/cycle_forecast.dart';
 import '../../features/people/domain/person.dart';
@@ -32,28 +33,33 @@ class AgendaItem {
   final ReminderPlan plan;
   final bool done;
   final DoseOutcome? doseOutcome;
-  bool get completed => doseOutcome == null ? done : doseOutcome == DoseOutcome.taken;
+  bool get completed =>
+      doseOutcome == null ? done : doseOutcome == DoseOutcome.taken;
 }
 
 final agendaProvider = StreamProvider<List<AgendaItem>>(
   (ref) =>
       (appDatabase.select(appDatabase.entityDocuments)..where(
-            (r) => r.deletedAt.isNull() & r.entityType.isIn([
-              'home_entry',
-              'person',
-              'medication_plan',
-              'medication_dose',
-              'entertainment',
-              'shopping_list',
-              'finance_transaction',
-              'rich_note',
-              'project',
-              'cycle_log',
-            ]),
+            (r) =>
+                r.deletedAt.isNull() &
+                r.entityType.isIn([
+                  'home_entry',
+                  'person',
+                  'medication_plan',
+                  'medication_dose',
+                  'entertainment',
+                  'shopping_list',
+                  'finance_transaction',
+                  'rich_note',
+                  'project',
+                  'cycle_log',
+                  'cycle_mode',
+                ]),
           ))
           .watch()
           .map((rows) {
             final result = <AgendaItem>[], cycles = <CycleLog>[];
+            var mode = const CycleContext();
             final now = DateTime.now();
             final day = DateTime(now.year, now.month, now.day);
             final people = <Person>[];
@@ -71,7 +77,8 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                 if (row.entityType == 'medication_dose') {
                   final dose = MedicationDose.fromJson(data);
                   doses[dose.id] = dose;
-                  if (dose.outcome == DoseOutcome.postponed && dose.remindAt != null) {
+                  if (dose.outcome == DoseOutcome.postponed &&
+                      dose.remindAt != null) {
                     (snoozes[dose.planId] ??= []).add(dose);
                   }
                 }
@@ -82,7 +89,9 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                   home.add(HomeEntry.fromJson(data));
                 }
               } catch (_) {
-                WriteStatus.report('رکورد ناخوانا / Unreadable record (${row.entityType})');
+                WriteStatus.report(
+                  'رکورد ناخوانا / Unreadable record (${row.entityType})',
+                );
               }
             }
             for (final entry in withPeopleBirthdays(home, people)) {
@@ -121,6 +130,14 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
               }
             }
             for (final row in rows) {
+              if (row.entityType == 'cycle_mode') {
+                try {
+                  mode = CycleContext.read(jsonDecode(row.payloadJson));
+                } catch (_) {
+                  mode = const CycleContext(mode: 5);
+                }
+                continue;
+              }
               if (firstPass.contains(row.entityType)) continue;
               try {
                 final data = Map<String, Object?>.from(
@@ -158,7 +175,8 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                       medicine.courseType == MedicationCourseType.asNeeded) {
                     continue;
                   }
-                  for (final dose in snoozes[medicine.id] ?? const <MedicationDose>[]) {
+                  for (final dose
+                      in snoozes[medicine.id] ?? const <MedicationDose>[]) {
                     result.add(
                       AgendaItem(
                         'dose-snooze:${dose.id}',
@@ -173,7 +191,10 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                       ),
                     );
                   }
-                  for (final date in medicine.scheduledTimes(now, row.createdAt)) {
+                  for (final date in medicine.scheduledTimes(
+                    now,
+                    row.createdAt,
+                  )) {
                     final slot = '${date.hour}-${date.minute}';
                     result.add(
                       AgendaItem(
@@ -182,12 +203,20 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                         date,
                         '/medication',
                         medicine.reminder,
-                        recurringKey: medicine.courseType == MedicationCourseType.continuous &&
-                            medicine.calculatedEndDate == null && medicine.everyDays == 1 &&
-                            medicine.reminder.repeat == ReminderRepeat.daily
+                        recurringKey:
+                            medicine.courseType ==
+                                    MedicationCourseType.continuous &&
+                                medicine.calculatedEndDate == null &&
+                                medicine.everyDays == 1 &&
+                                medicine.reminder.repeat == ReminderRepeat.daily
                             ? 'medication:${row.id}:$slot'
                             : null,
-                        doseOutcome: doses[MedicationDose.occurrenceId(medicine.id, date)]?.outcome,
+                        doseOutcome:
+                            doses[MedicationDose.occurrenceId(
+                                  medicine.id,
+                                  date,
+                                )]
+                                ?.outcome,
                         done: doses.containsKey(
                           MedicationDose.occurrenceId(medicine.id, date),
                         ),
@@ -235,11 +264,13 @@ final agendaProvider = StreamProvider<List<AgendaItem>>(
                   );
                 }
               } catch (_) {
-                WriteStatus.report('رکورد ناخوانا / Unreadable record (${row.entityType})');
+                WriteStatus.report(
+                  'رکورد ناخوانا / Unreadable record (${row.entityType})',
+                );
               }
             }
             cycles.sort((a, b) => a.startDate.compareTo(b.startDate));
-            final forecast = CycleForecast.fromLogs(cycles);
+            final forecast = CycleForecast.fromLogs(mode.usable(cycles));
             if (forecast != null && forecast.hasEnoughHistory) {
               final last = cycles.last, predicted = forecast.start;
               if (last.conflictReminders) {

@@ -1,3 +1,6 @@
+import 'event_data.dart';
+import '../home/domain/home_entry.dart';
+import '../home/presentation/quick_add_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -101,160 +104,332 @@ Future<void> convertDate(BuildContext c, DateTime initial) async {
   );
 }
 
-const events = <int, Map<int, String>>{
-  0: {
-    101: 'نوروز|Nowruz',
-    102: 'عید نوروز|Nowruz',
-    103: 'عید نوروز|Nowruz',
-    104: 'عید نوروز|Nowruz',
-    112: 'روز جمهوری اسلامی|Republic Day',
-    113: 'روز طبیعت|Nature Day',
-    314: 'رحلت امام خمینی|Khomeini memorial',
-    315: 'قیام ۱۵ خرداد|15 Khordad',
-    1122: 'پیروزی انقلاب|Revolution Day',
-    1229: 'ملی شدن صنعت نفت|Oil nationalization',
-  },
-  1: {
-    125: 'روز بزرگداشت عطار|Attar Day',
-    201: 'روز بزرگداشت سعدی|Saadi Day',
-    212: 'روز معلم|Teacher’s Day',
-    225: 'روز بزرگداشت فردوسی|Ferdowsi Day',
-    228: 'روز بزرگداشت خیام|Khayyam Day',
-    708: 'روز بزرگداشت مولانا|Rumi Day',
-    720: 'روز بزرگداشت حافظ|Hafez Day',
-    930: 'شب یلدا|Yalda Night',
-    1110: 'جشن سده|Sadeh',
-  },
-  2: {
-    124: 'روز جهانی آموزش|International Day of Education',
-    211: 'زنان و دختران در علم|Women and Girls in Science',
-    221: 'روز جهانی زبان مادری|Mother Language Day',
-    308: 'روز جهانی زن|International Women’s Day',
-    320: 'روز جهانی شادی|International Day of Happiness',
-    321: 'روز جهانی شعر|World Poetry Day',
-    322: 'روز جهانی آب|World Water Day',
-    407: 'روز جهانی سلامت|World Health Day',
-    422: 'روز زمین|Earth Day',
-    423: 'روز جهانی کتاب|World Book Day',
-    501: 'روز جهانی کارگر|Labour Day',
-    515: 'روز جهانی خانواده|International Day of Families',
-    520: 'روز جهانی زنبور|World Bee Day',
-    605: 'روز جهانی محیط زیست|World Environment Day',
-    608: 'روز جهانی اقیانوس‌ها|World Oceans Day',
-    720: 'روز جهانی شطرنج|World Chess Day',
-    730: 'روز جهانی دوستی|Friendship Day',
-    812: 'روز جهانی جوانان|International Youth Day',
-    908: 'روز جهانی سوادآموزی|Literacy Day',
-    921: 'روز جهانی صلح|International Day of Peace',
-    1001: 'روز جهانی سالمندان|Older Persons Day',
-    1005: 'روز جهانی معلم|World Teachers’ Day',
-    1010: 'روز جهانی سلامت روان|World Mental Health Day',
-    1016: 'روز جهانی غذا|World Food Day',
-    1120: 'روز جهانی کودک|World Children’s Day',
-    1203:
-        'روز جهانی افراد دارای معلولیت|International Day of Persons with Disabilities',
-    1210: 'روز حقوق بشر|Human Rights Day',
-  },
-  3: {
-    109: 'تاسوعا|Tasua',
-    110: 'عاشورا|Ashura',
-    220: 'اربعین|Arbaeen',
-    228: 'رحلت پیامبر|Prophet’s passing',
-    317: 'میلاد پیامبر|Prophet’s birthday',
-    713: 'میلاد امام علی|Birth of Ali',
-    727: 'مبعث|Mabath',
-    815: 'نیمهٔ شعبان|Mid-Shaaban',
-    921: 'شهادت امام علی|Martyrdom of Ali',
-    1001: 'عید فطر|Eid al-Fitr',
-    1002: 'عید فطر|Eid al-Fitr',
-    1210: 'عید قربان|Eid al-Adha',
-    1218: 'عید غدیر|Eid al-Ghadir',
-  },
-};
+typedef EventRule = (int, int, int, String, String, bool, int, int, int);
 final eventFilter = ValueNotifier<Set<int>>({});
 Future<void> loadEventFilter() async {
-  final p = await SharedPreferences.getInstance();
+  final prefs = await SharedPreferences.getInstance();
   eventFilter.value = {
-    for (final i in p.getStringList('events.hidden') ?? <String>[])
-      if (int.tryParse(i) != null) int.parse(i),
+    for (final x in prefs.getStringList('events.hidden') ?? <String>[])
+      if (int.tryParse(x) != null) int.parse(x),
   };
 }
 
-class Observances extends StatelessWidget {
-  const Observances(this.date, {this.brief = false, super.key});
+final _index = <int, List<EventRule>>{}..addEntries(_byMonth().entries);
+Map<int, List<EventRule>> _byMonth() {
+  final m = <int, List<EventRule>>{};
+  for (final e in annualEvents) {
+    (m[e.$1 * 100 + e.$2] ??= []).add(e);
+  }
+  return m;
+}
+
+// Month starts transcribed from the final 1405 University of Tehran calendar.
+// Data for annual observances only. User-entered dates remain unchanged.
+const _starts = [
+  (1, 1, 10),
+  (1, 30, 11),
+  (2, 28, 12),
+  (3, 26, 1),
+  (4, 25, 2),
+  (5, 23, 3),
+  (6, 22, 4),
+  (7, 20, 5),
+  (8, 20, 6),
+  (9, 20, 7),
+  (10, 20, 8),
+  (11, 19, 9),
+  (12, 19, 10),
+];
+(int, int, int) _lunar(DateTime day, CalendarParts solar) {
+  if (solar.year == 1405) {
+    final n =
+        (solar.month - 1) * 30 + ((solar.month - 1).clamp(0, 6)) + solar.day;
+    int at((int, int, int) e) =>
+        (e.$1 - 1) * 30 + ((e.$1 - 1).clamp(0, 6)) + e.$2;
+    final i = _starts.lastIndexWhere((e) => at(e) <= n);
+    final e = _starts[i];
+    return (
+      e.$3,
+      n - at(e) + 1,
+      i + 1 < _starts.length ? at(_starts[i + 1]) - at(e) : 30,
+    );
+  }
+  final a = CalendarSystem.lunar.parts(day);
+  return (a.month, a.day, CalendarSystem.lunar.length(a.year, a.month));
+}
+
+List<EventRule> dayEvents(DateTime day, {Set<int> hidden = const {}}) {
+  final s = CalendarSystem.solar.parts(day);
+  final lunar = _lunar(day, s);
+  final found = <EventRule>[];
+  for (final g in [0, 3, 2, 1]) {
+    if (hidden.contains(g)) continue;
+    final (m, d, len) = switch (g) {
+      3 => lunar,
+      2 => (day.month, day.day, DateUtils.getDaysInMonth(day.year, day.month)),
+      _ => (s.month, s.day, CalendarSystem.solar.length(s.year, s.month)),
+    };
+    for (final e in _index[100 * g + m] ?? const <EventRule>[]) {
+      final ok = switch (e.$7) {
+        1 => (day.weekday + 1) % 7 == e.$8 && d + 7 > len,
+        2 => (day.weekday + 1) % 7 == e.$8 && (d - 1) ~/ 7 + 1 == e.$9,
+        3 => d == len,
+        4 => false,
+        _ => e.$3 == d,
+      };
+      if (ok) found.add(e);
+    }
+  }
+  if (!hidden.contains(2) &&
+      day.month == 9 &&
+      DateTime.utc(
+            day.year,
+            day.month,
+            day.day,
+          ).difference(DateTime.utc(day.year)).inDays ==
+          255) {
+    found.addAll(_index[201]!.where((e) => e.$7 == 4));
+  }
+  int score(EventRule e) => e.$6
+      ? 0
+      : e.$5.isNotEmpty
+      ? 1
+      : 2;
+  return found..sort((a, b) => score(a).compareTo(score(b)));
+}
+
+String eventName(EventRule e, DateTime d, bool fa) {
+  final title = !fa && e.$5.isNotEmpty ? e.$5 : e.$4;
+  return e.$1 == 3 && CalendarSystem.solar.parts(d).year != 1405
+      ? '$title${fa ? ' (تقریبی)' : ' (est.)'}'
+      : title;
+}
+
+class Observances extends StatefulWidget {
+  const Observances(this.date, {this.brief = false, this.select, super.key});
   final DateTime date;
   final bool brief;
+  final ValueChanged<DateTime>? select;
   @override
-  Widget build(BuildContext context) {
-    final fa = Localizations.localeOf(context).languageCode == 'fa';
-    final labels = fa
-        ? ['تعطیلات ثابت ایران', 'فرهنگی و ملی', 'جهانی', 'قمری تقریبی']
-        : ['Iranian holidays', 'Cultural', 'International', 'Lunar estimates'];
-    return ValueListenableBuilder(
-      valueListenable: eventFilter,
-      builder: (c, off, child) {
-        final items = <Widget>[];
-        for (final i in events.keys) {
-          if (off.contains(i)) continue;
-          final p =
-              (i == 3
-                      ? CalendarSystem.lunar
-                      : i == 2
-                      ? CalendarSystem.gregorian
-                      : CalendarSystem.solar)
-                  .parts(date);
-          final text = events[i]![p.month * 100 + p.day];
-          if (text == null) continue;
-          items.add(
-            Padding(
-              padding: const EdgeInsets.only(top: 5),
-              child: Text(
-                '${text.split('|')[fa ? 0 : 1]}${i == 3 ? (fa ? ' (تقریبی)' : ' (est.)') : ''}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: i == 0 ? Theme.of(c).colorScheme.error : null,
-                ),
-              ),
+  State<Observances> createState() => _Observances();
+}
+
+class _Observances extends State<Observances> {
+  bool more = false;
+  @override
+  void didUpdateWidget(Observances oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date) more = false;
+  }
+
+  Future<void> browse(bool fa) async {
+    final d = widget.date;
+    final system = fa ? CalendarSystem.solar : CalendarSystem.gregorian;
+    final year = system.parts(d).year;
+    final start = system.date(year, 1, 1);
+    final data = <(DateTime, EventRule)>[];
+    for (
+      var day = start;
+      day.isBefore(system.date(year + 1, 1, 1));
+      day = DateUtils.addDaysToDate(day, 1)
+    ) {
+      for (final event in dayEvents(day, hidden: eventFilter.value)) {
+        data.add((day, event));
+      }
+    }
+    String q = '';
+    bool only = false;
+    final result = await showModalBottomSheet<DateTime>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final list = data
+              .where(
+                (x) =>
+                    (!only || x.$2.$6) &&
+                    ('${x.$2.$4} ${x.$2.$5}').toLowerCase().contains(q),
+              )
+              .toList();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              MediaQuery.viewInsetsOf(c).bottom + 6,
             ),
-          );
-        }
-        if (!brief) {
-          items.add(
-            TextButton.icon(
-              icon: const Icon(Icons.tune, size: 18),
-              label: Text(fa ? 'مناسبت‌ها' : 'Observances'),
-              onPressed: () => showDialog<void>(
-                context: c,
-                builder: (ctx) => StatefulBuilder(
-                  builder: (ctx, set) => SimpleDialog(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(c).height * .75,
+              child: Column(
+                children: [
+                  Row(
                     children: [
-                      for (int i = 0; i < 4; i++)
-                        CheckboxListTile(
-                          title: Text(labels[i]),
-                          value: !eventFilter.value.contains(i),
-                          onChanged: (v) async {
-                            final next = {...eventFilter.value};
-                            if (v == true) {
-                              next.remove(i);
-                            } else {
-                              next.add(i);
-                            }
-                            set(() => eventFilter.value = next);
-                            await (await SharedPreferences.getInstance())
-                                .setStringList(
-                                  'events.hidden',
-                                  next.map((n) => '$n').toList(),
-                                );
-                          },
+                      Expanded(
+                        child: TextField(
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search),
+                            hintText: fa ? 'جست‌وجوی مناسبت' : 'Search events',
+                          ),
+                          onChanged: (s) =>
+                              set(() => q = s.trim().toLowerCase()),
                         ),
+                      ),
+                      const SizedBox(width: 6),
+                      FilterChip(
+                        label: Text(fa ? 'تعطیل' : 'Holidays'),
+                        selected: only,
+                        onSelected: (v) => set(() => only = v),
+                      ),
                     ],
                   ),
-                ),
+                  Text(
+                    localizeDigits(
+                      fa
+                          ? 'سال $year · ${list.length} مناسبت'
+                          : '$year · ${list.length} events',
+                      Localizations.localeOf(c),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (c, i) {
+                        final (day, e) = list[i];
+                        return ListTile(
+                          title: Text(eventName(e, day, fa)),
+                          subtitle: Text(
+                            dateLabel(day, Localizations.localeOf(c), system),
+                          ),
+                          leading: Icon(
+                            e.$6 ? Icons.event_busy : Icons.event_outlined,
+                            color: e.$6 ? Theme.of(c).colorScheme.error : null,
+                          ),
+                          onTap: () => Navigator.pop(c, day),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           );
-        }
-        return Column(children: items);
+        },
+      ),
+    );
+    if (mounted && result != null) widget.select?.call(result);
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final fa = Localizations.localeOf(c).languageCode == 'fa', d = widget.date;
+    final labels = fa
+        ? ['تعطیلات ثابت ایران', 'فرهنگی و ملی', 'جهانی و میلادی', 'قمری']
+        : ['Iranian holidays', 'Cultural', 'International', 'Lunar'];
+    return ValueListenableBuilder(
+      valueListenable: eventFilter,
+      builder: (c, off, _) {
+        final list = dayEvents(d, hidden: off);
+        final limit = widget.brief ? 2 : 4;
+        return Column(
+          children: [
+            for (final e in list.take(more ? list.length : limit))
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        eventName(e, d, fa),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: e.$6 ? Theme.of(c).colorScheme.error : null,
+                        ),
+                      ),
+                    ),
+                    if (!widget.brief &&
+                        !d.isBefore(DateUtils.dateOnly(DateTime.now())))
+                      IconButton(
+                        tooltip: fa ? 'افزودن یادآور' : 'Add reminder',
+                        icon: const Icon(Icons.add_alert_outlined, size: 20),
+                        onPressed: () => showAddEntry(
+                          c,
+                          HomeEntryType.affair,
+                          initialDate: d,
+                          eventTitle: eventName(e, d, fa),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (list.length > limit)
+              TextButton(
+                onPressed: () => setState(() => more = !more),
+                child: Text(
+                  more
+                      ? (fa ? 'کمتر' : 'Less')
+                      : localizeDigits(
+                          fa
+                              ? '${list.length - limit} مناسبت دیگر'
+                              : '${list.length - limit} more',
+                          Localizations.localeOf(c),
+                        ),
+                ),
+              ),
+            if (!widget.brief)
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  if (widget.select != null)
+                    TextButton.icon(
+                      onPressed: () => browse(fa),
+                      icon: const Icon(Icons.manage_search),
+                      label: Text(fa ? 'فهرست سال' : 'Year list'),
+                    ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: Text(fa ? 'مناسبت‌ها' : 'Observances'),
+                    onPressed: () => showDialog<void>(
+                      context: c,
+                      builder: (ctx) => StatefulBuilder(
+                        builder: (ctx, set) => SimpleDialog(
+                          children: [
+                            for (int i = 0; i < 4; i++)
+                              CheckboxListTile(
+                                title: Text(labels[i]),
+                                value: !eventFilter.value.contains(i),
+                                onChanged: (v) async {
+                                  final next = {...eventFilter.value};
+                                  if (v == true) {
+                                    next.remove(i);
+                                  } else {
+                                    next.add(i);
+                                  }
+                                  set(() => eventFilter.value = next);
+                                  await (await SharedPreferences.getInstance())
+                                      .setStringList(
+                                        'events.hidden',
+                                        next.map((n) => '$n').toList(),
+                                      );
+                                },
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                fa
+                                    ? 'مناسبت‌های قمری سال ۱۴۰۵ طبق تقویم منتشرشدهٔ دانشگاه تهران و برای سایر سال‌ها محاسباتی هستند. عنوان‌های ایرانی به زبان اصلی هم نمایش داده می‌شوند.'
+                                    : 'Lunar events use the published Iranian calendar for 1405 and estimates for other years. Some titles are in Persian.',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        );
       },
     );
   }
