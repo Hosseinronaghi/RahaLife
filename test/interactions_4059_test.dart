@@ -1,3 +1,5 @@
+import 'package:raha_life/app/theme.dart';
+import 'package:raha_life/core/settings/app_settings.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -13,13 +15,16 @@ import 'package:raha_life/features/shopping/presentation/catalog.dart';
 import 'package:raha_life/features/shopping/domain/shopping_list.dart';
 
 Future<void> mount(WidgetTester t, Widget body) async {
-  t.view.physicalSize = const Size(360, 820);
+  t.view.physicalSize = Size(360, body is DayJournal ? 1080 : 820);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
   await t.runAsync(() async {
     await rootBundle.loadString('assets/daily/poems.json');
     await rootBundle.loadString('assets/daily/grocery.txt');
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await icons.load();
     for (final font in ['Vazirmatn', 'Marhey', 'Nastaliq']) {
       final loader = FontLoader(font)
         ..addFont(rootBundle.load('assets/fonts/$font.ttf'));
@@ -34,7 +39,10 @@ Future<void> mount(WidgetTester t, Widget body) async {
       locale: const Locale('fa'),
       supportedLocales: const [Locale('fa')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(fontFamily: 'Vazirmatn'),
+      theme: buildLightTheme(
+        locale: const Locale('fa'),
+        accent: AccentChoice.sage,
+      ),
       home: RepaintBoundary(
         key: const ValueKey('capture'),
         child: Scaffold(
@@ -130,6 +138,7 @@ void main() {
     await t.enterText(find.byType(TextField), 'Milk');
     await t.pumpAndSettle();
     expect(find.text('شیر'), findsOneWidget);
+    await capture(t, 'groceries');
     await tap(t, find.byTooltip('سبدهای آماده'));
     await tap(t, find.text('روزانه'));
     await tap(t, find.byType(FilledButton));
@@ -157,6 +166,7 @@ void main() {
     await tap(t, find.text('تبدیل'));
     expect(find.text('۱ فروردین ۱۴۰۵'), findsOneWidget);
     expect(find.text('۲۱ مارس ۲۰۲۶'), findsOneWidget);
+    await capture(t, 'convert');
     expect(find.byIcon(Icons.copy), findsNWidgets(3));
   });
   testWidgets('ten same-size daily controls and record, reopen, clear flow', (
