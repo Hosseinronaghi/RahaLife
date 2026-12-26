@@ -1,0 +1,109 @@
+name: Verified Raha Life 2.2.0 delivery
+on:
+  push:
+    branches: ['delivery/4060']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_REPO: Hosseinronaghi/RahaLife
+      BUILD: 05281f8059722be0752f50ef27f61fe110df65b9
+      APK: RahaLife-2.2.0-4060-arm64.apk
+    steps:
+      - name: Fetch verified inputs and reconstruct exactly the locally signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir stage
+          python3 - <<'PY'
+          import json,os,base64,zipfile,hashlib,zlib,subprocess,pathlib,io
+          P=pathlib.Path
+          repo='repos/'+os.environ['GH_REPO']
+          def get(path,*a):
+              return subprocess.check_output(['gh','api',repo+'/'+path,*a])
+          for run in [51940186302, 51940186317, 51940186350, 51940186312, 51940186339, 51940186306]:
+              r=json.loads(get('actions/runs/'+str(run)))
+              assert r['conclusion']=='success' and r['head_sha']==os.environ['BUILD']
+          parts=get('contents/validation/4060.delta?ref='+os.environ['GITHUB_SHA'],'-H','Accept: application/vnd.github.raw+json')
+          for art,digest,member,name,expected in [[17909451982, '0f7cedf16b1c576402275d604ec4e13abd3d84f66c0175c38b4fec9d11f57b50', 'Raha-Life-Linux-x64-portable.tar.gz', 'RahaLife-2.2.0-4060-Linux-x64.tar.gz', '7171e3997c96b4abcad27bf8deb4d96cb84bd1bac23d23770c36c6367a1895cf'], [17909800375, '968b57f0071db6014fbe0e27eaab92c53701e264d17276cbf9142e70e506c368', 'Raha-Life-4060-arm64-UNSIGNED.apk', 'RahaLife-2.2.0-4060-arm64.apk', 'f6eb612247741aa5b9c0a9c433618d7e69622f0c3dc64fb40bd393b1ffac3f43'], [17909546677, 'aaa29e557cf2185973ea0161d2aa3804781654a2183cdf475160ebcd4819caa9', 'Raha-Life-Windows-x64-portable.zip', 'RahaLife-2.2.0-4060-Windows-x64.zip', '4a5fab357bcf5f4a50a848209bff4219591f531e399de307ec03d5b88ae1524c']]:
+              a=get('actions/artifacts/'+str(art)+'/zip')
+              assert hashlib.sha256(a).hexdigest()==digest
+              raw=zipfile.ZipFile(io.BytesIO(a)).read(member)
+              if name.endswith('.apk'):
+                  raw=b''.join(base64.b64decode(h)+raw[start:start+size] for h,start,size in json.loads(zlib.decompress(base64.b64decode(parts))))
+              assert hashlib.sha256(raw).hexdigest()==expected
+              (P('stage')/name).write_bytes(raw)
+          PY
+          sdk="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          export PATH="$(dirname "$sdk"):$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          gh release download v2.1.0 -p 'RahaLife-2.1.0-4059-arm64.apk' -O old.apk
+          echo "b99305b9e6fb0665808398a14b63c80d2806581d970c75d0aa2836b4de432dc9  old.apk" | sha256sum -c -
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/tool/verify_android_upgrade.py?ref=$BUILD" > verify.py
+          echo '2257d2d3c204cf518d3219495acec0e7c18595d305e407600546d5be8544d7d7  verify.py' | sha256sum -c -
+          python3 verify.py old.apk "stage/$APK"
+          zipalign -c -P 16 4 "stage/$APK"
+          aapt dump badging "stage/$APK" > manifest.txt
+          grep "^package: name='com.raha.raha_life' versionCode='4060' versionName='2.2.0'" manifest.txt
+          apksigner verify --print-certs "stage/$APK" > cert.txt
+          grep -Fi 'certificate SHA-256 digest: 060f730f1b58e20b65fc20cb0d4ea06dc95629f20f2df62fa097cfaeb5e9eabf' cert.txt
+          cd stage
+          sha256sum RahaLife* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Smoke test extracted Linux desktop on Ubuntu in a temporary profile
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get install -y xvfb xauth dbus-x11 libgtk-3-0t64 libsecret-1-0 libwebkit2gtk-4.1-0 libmpv2 ffmpeg
+          mkdir linux
+          tar xf stage/*Linux-x64.tar.gz -C linux
+          cd linux
+          test -x ./raha_life
+          ldd ./raha_life | tee ../libraries
+          if grep 'not found' ../libraries; then exit 1; fi
+          export HOME=$(mktemp -d)
+          export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config" LIBGL_ALWAYS_SOFTWARE=1
+          dbus-run-session -- xvfb-run -a bash -euc '
+            ./raha_life >"$HOME/app.log" 2>&1 &
+            pid=$!
+            sleep 15
+            cat "$HOME/app.log"
+            kill -0 "$pid"
+            kill "$pid"
+            find "$HOME" -name raha_life.sqlite -print | grep raha_life.sqlite
+          '
+      - name: Verify the draft before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          ## رها لایف ۲٫۲٫۰ · ساخت ۴۰۶۰
+          - اصلاح چیدمان دو مصراع و جایگزینی قلم شعر با ایران نستعلیق. جست‌وجو در ۱۴۶۴ بیت و ۳۶۹ سخن با مأخذ و امکان انتخاب چهار بار در روز.
+          - جست‌وجو و فیلتر مناسبت‌های ایرانی و جهانی، یادآور انتخابی و تاریخ‌های قمری مناسبت‌های ۱۴۰۵ بر پایهٔ تقویم دانشگاه تهران. فهرست گزیده است و سال‌های دیگر محاسباتی‌اند.
+          - شش حالت پیگیری چرخه، نقشهٔ درد، نشانه‌های متناسب با حالت و گزارش PDF. ثبت خصوصی رابطه در اندروید با احراز هویت دستگاه از پشتیبان برنامه، گزارش و همگام‌سازی خارج است.
+          - ورود انتخابی افراد از vCard، تولد بدون سال، هدیه‌ها، و شخصی‌سازی کالا، آیکون و واحد خرید.
+
+          ### ارتقا
+          پیش از ارتقا پشتیبان مستقل بگیرید. برنامهٔ قبلی را حذف نکنید. فایل APK برای اندروید ARM64 است. امضای آن با نسخهٔ ۲٫۱٫۰ تطبیق داده شده است. بسته‌های ویندوز و لینوکس را کامل در پوشه‌ای تازه باز کنید و از همان حساب قبلی استفاده کنید.
+          آزمون ارتقای اندروید روی شبیه‌ساز با داده و کلید آزمایشی انجام شد. مقایسهٔ امضای دو بستهٔ انتشار جداگانه انجام شد. نتیجهٔ نصب روی دستگاه واقعی کاربر هنوز بررسی نشده است.
+
+          [راهنما و محدودیت‌ها](https://github.com/Hosseinronaghi/RahaLife/blob/v2.2.0/docs/RELEASE_220_FA.md)
+          [آزمون ارتقا](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51940186302) · [Flutter و Rust](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51940186317) · [اندروید و ویندوز](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51940186350) · [لینوکس](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51940186312) · [سرور](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51940186339) · [ساخت اپل](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51940186306)
+          NOTES
+          gh release create v2.2.0 --draft --target "$BUILD" --title 'Raha Life 2.2.0 (4060) • Android, Windows, Linux' --notes-file notes.md stage/*
+          rid="$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name=="v2.2.0" and .draft) | .id')"
+          test -n "$rid"
+          mkdir check
+          gh api "repos/$GH_REPO/releases/$rid/assets" --jq '.[]|[.id,.name]|@tsv' > list
+          while read -r asset file; do
+            test -f "stage/$file"
+            gh api "repos/$GH_REPO/releases/assets/$asset" -H 'Accept: application/octet-stream' > "check/$file"
+            cmp "stage/$file" "check/$file"
+          done < list
+          (cd check && sha256sum -c SHA256SUMS.txt)
+          gh api -X PATCH "repos/$GH_REPO/releases/$rid" -F draft=false -F prerelease=false -f make_latest=true --jq '.html_url,.assets[].browser_download_url'

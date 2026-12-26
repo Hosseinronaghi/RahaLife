@@ -7,6 +7,7 @@
   ".github/workflows/build-release.yml": "23349fe128c5d162daee9cfffc69c05b3b69c01a5954982f03eab4c1c983e08e",
   ".github/workflows/flutter-ci.yml": "7f692812289e85f1c9e47e37b7283d73812f45452db3683f17cc5be7fb02d075",
   ".github/workflows/server-ci.yml": "626ce7fbeb59beccb85bb2707b373867723a775e85787e4970b7aec53375001a",
+  ".github/workflows/verified-4060.yml": "e63d382f85f20bda1538a251286c981badc952f0d10e0b2643cdb5164fad73c5",
   ".github/workflows/windows-store.yml": "9622d9340a3a02da41bd776328a52834550b8c98cc971d5dc58bd61e45e8c431",
   "assets/branding/app_icon.ico": "b48f0c0d5decae2f8ba0a2025b75a7fab0097387a57169075c28ca6e136dccf2",
   "assets/branding/icon-100.png": "7fd01d3496df09aa475105775a9bef336c47db1c217d5599559907bb926274ba",
