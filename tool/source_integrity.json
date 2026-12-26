@@ -5,7 +5,7 @@
   ".github/workflows/build-apple.yml": "781a86e6f751b46624fc3c3a40d178b89125a7c40f09665e676c4390f8dfd6fe",
   ".github/workflows/build-extended-platforms.yml": "a9482ea3f98236c79e35e0727657090e42897efd3363a66a3b64ee294ea4bc17",
   ".github/workflows/build-release.yml": "2add43bc07306b40dd53af42829318ef8da0071e18a66a3484ec02bb2777e8ee",
-  ".github/workflows/flutter-ci.yml": "cd464f7e021de7af2cbbd1dbe8b8bb757ca4c6c0611d015441f5803db3171c03",
+  ".github/workflows/flutter-ci.yml": "77a2c9ed177a96edde7423fa0011366ca921befac372a305daa9eb18fa8d29dd",
   ".github/workflows/server-ci.yml": "626ce7fbeb59beccb85bb2707b373867723a775e85787e4970b7aec53375001a",
   ".github/workflows/windows-store.yml": "9622d9340a3a02da41bd776328a52834550b8c98cc971d5dc58bd61e45e8c431",
   "assets/branding/app_icon.ico": "b48f0c0d5decae2f8ba0a2025b75a7fab0097387a57169075c28ca6e136dccf2",
