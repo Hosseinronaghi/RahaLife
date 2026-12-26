@@ -1,3 +1,4 @@
+import '../calendar/domain/calendar_system.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -106,8 +107,19 @@ class _Daily extends State<DailyCard> {
     final count = p.getInt(key) ?? 0, mode = p.getInt('words.mode') ?? 0;
     final simple = p.getBool('words.simple') ?? false;
     final isPoem = mode == 1 || (mode == 0 && count != 2);
+    final zoom = p.getDouble('words.zoom') ?? 1.0;
     final bank = isPoem ? poems : sayings;
-    final item = bank[dailyIndex(widget.today, count, bank.length)];
+    final solar = CalendarSystem.solar.parts(widget.today);
+    final poet = const {
+      201: 'سعدی',
+      228: 'خیام',
+      708: 'مولانا',
+      720: 'حافظ',
+    }[solar.month * 100 + solar.day];
+    final collection = isPoem && poet != null
+        ? bank.where((v) => v[1] == poet).toList()
+        : bank;
+    final item = collection[dailyIndex(widget.today, count, collection.length)];
     final text = '${item[0]}\n${item[1]} — ${item[2]}';
     final favs = p.getStringList('words.favs') ?? [],
         liked = favs.contains(text);
@@ -172,6 +184,18 @@ class _Daily extends State<DailyCard> {
                       if (n == 6) {
                         SharePlus.instance.share(ShareParams(text: text));
                       }
+                      if (n == 8) {
+                        update(
+                          p.setDouble(
+                            'words.zoom',
+                            zoom >= 1.2
+                                ? 0.85
+                                : zoom < 1
+                                ? 1.0
+                                : 1.2,
+                          ),
+                        );
+                      }
                       if (n == 7) {
                         showDialog<void>(
                           context: context,
@@ -202,6 +226,7 @@ class _Daily extends State<DailyCard> {
                               'کپی',
                               'اشتراک‌گذاری',
                               'علاقه‌مندی‌ها',
+                              'اندازهٔ متن',
                             ]
                           : [
                               'Both',
@@ -212,6 +237,7 @@ class _Daily extends State<DailyCard> {
                               'Copy',
                               'Share',
                               'Favorites',
+                              'Text size',
                             ];
                       return [
                         for (int i = 0; i < opts.length; i++)
@@ -236,11 +262,13 @@ class _Daily extends State<DailyCard> {
                       : isPoem
                       ? 2.35
                       : 1.9,
-                  fontSize: simple
-                      ? 18
-                      : isPoem
-                      ? 25
-                      : 20,
+                  fontSize:
+                      zoom *
+                      (simple
+                          ? 18
+                          : isPoem
+                          ? 25
+                          : 20),
                 ),
               ),
               TextButton(

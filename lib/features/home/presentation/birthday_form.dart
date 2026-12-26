@@ -190,7 +190,7 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
                   )
                   .firstOrNull;
         if (linked != null && linked['id'] != widget.entry?.id) {
-          throw StateError('Edit existing linked reminder instead');
+          throw const FormatException('duplicate');
         }
         String? newPerson;
         if (!anniversary && personId == null) {
@@ -236,6 +236,17 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
       });
       invalidateSyncedFeatureProviders(ref);
       if (mounted) Navigator.pop(context);
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e.message == 'duplicate'
+              ? t(
+                  'این شخص یادآور دارد. یادآور قبلی را از فهرست ویرایش کنید.',
+                  'Edit this person’s existing reminder instead.',
+                )
+              : t('اطلاعات نامعتبر', 'Invalid data'),
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(

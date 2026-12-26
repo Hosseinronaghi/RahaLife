@@ -55,8 +55,9 @@ class ShoppingNotifier extends StateNotifier<List<ShoppingListData>> {
     String? address,
     ReminderPlan reminder = const ReminderPlan(),
   }) {
+    final seen = <String>{};
     final items = itemTitles
-        .where((item) => item.trim().isNotEmpty)
+        .where((item) => item.trim().isNotEmpty && seen.add(groceryKey(item)))
         .map((item) => ShoppingItemData(id: _uuid.v4(), title: item.trim()))
         .toList();
     final list = ShoppingListData(

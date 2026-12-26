@@ -1,3 +1,4 @@
+import '../features/cycle/presentation/cycle_gate.dart';
 import 'package:flutter/material.dart';
 import '../features/mininote/desk.dart';
 import '../features/entertainment/entertainment_screen.dart';
@@ -53,12 +54,22 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/today',
     errorBuilder: (context, state) {
       final fa = Localizations.localeOf(context).languageCode == 'fa';
-      return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(fa ? 'صفحه پیدا نشد' : 'Page not found'),
-        const SizedBox(height: 16),
-        FilledButton.icon(onPressed: () => context.go('/today'), icon: const Icon(Icons.home_outlined),
-          label: Text(fa ? 'برگشت به امروز' : 'Back to Today')),
-      ])));
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(fa ? 'صفحه پیدا نشد' : 'Page not found'),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => context.go('/today'),
+                icon: const Icon(Icons.home_outlined),
+                label: Text(fa ? 'برگشت به امروز' : 'Back to Today'),
+              ),
+            ],
+          ),
+        ),
+      );
     },
     routes: [
       ShellRoute(
@@ -112,7 +123,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/sync/modules',
             builder: (_, _) => const SyncModulesScreen(),
           ),
-          GoRoute(path: '/backup', builder: (_, _) => const SyncCenterScreen(tab: 2)),
+          GoRoute(
+            path: '/backup',
+            builder: (_, _) => const SyncCenterScreen(tab: 2),
+          ),
           GoRoute(path: '/sync', builder: (_, _) => const SyncCenterScreen()),
           GoRoute(
             path: '/widgets',
@@ -171,7 +185,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, _) => const MedicationScreen(),
           ),
           GoRoute(path: '/finance', builder: (_, _) => const FinanceScreen()),
-          GoRoute(path: '/cycle', builder: (_, _) => const CycleScreen()),
+          GoRoute(
+            path: '/cycle',
+            builder: (_, _) => const CycleGate(child: CycleScreen()),
+          ),
           GoRoute(
             path: '/module/:type',
             builder: (context, state) {

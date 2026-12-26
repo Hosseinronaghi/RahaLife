@@ -32,6 +32,12 @@ Future<void> convertDate(BuildContext c, DateTime initial) async {
             .difference(DateTime.utc(other.year, other.month, other.day))
             .inDays
             .abs();
+        final system = fa ? CalendarSystem.solar : CalendarSystem.gregorian;
+        final a = system.parts(d), b = system.parts(other);
+        final years =
+            b.year -
+            a.year -
+            (system.date(b.year, a.month, a.day).isAfter(other) ? 1 : 0);
         return SimpleDialog(
           title: Text(fa ? 'تبدیل تاریخ' : 'Convert date'),
           children: [
@@ -68,6 +74,14 @@ Future<void> convertDate(BuildContext c, DateTime initial) async {
                 fa ? '${localizeDigits(delta, locale)} روز' : '$delta days',
               ),
             ),
+            if (years >= 0)
+              Center(
+                child: Text(
+                  fa
+                      ? 'سن در تاریخ دوم · ${localizeDigits(years, locale)} سال کامل'
+                      : 'Age on second date · $years full years',
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.all(12),
               child: Text(

@@ -1,3 +1,4 @@
+import 'package:raha_life/features/profile/presentation/profile_screen.dart';
 // Run with: flutter test test/ui_capture_test.dart
 // Captures real Flutter widgets with isolated demonstration data.
 import 'dart:io';
@@ -83,6 +84,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            displayProfileProvider.overrideWith(
+              (ref) => Stream.value(<String, dynamic>{'name': 'حسین'}),
+            ),
             agendaProvider.overrideWith((ref) => Stream.value(sample)),
             syncSettingsProvider.overrideWith(
               (ref) => SyncSettingsNotifier(boot: false),
@@ -118,6 +122,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.text('مدیریت زندگی حسین'), findsOneWidget);
       final boundary =
           key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       await tester.runAsync(() async {
@@ -130,6 +135,7 @@ void main() {
       });
       debugDisableShadows = true;
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     });
   }
 }

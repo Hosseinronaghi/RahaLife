@@ -46,6 +46,7 @@ Future<List<Grocery>?> catalog(
   );
   final prefs = await SharedPreferences.getInstance(),
       favs = prefs.getStringList('shopping.star') ?? [];
+  final hidden = prefs.getStringList('shopping.catalog.hidden') ?? [];
   final names = all.expand((g) => [g.title, g.alt]).map(groceryKey).toSet();
   final freq = <String, int>{};
   for (final list in history) {
@@ -90,7 +91,7 @@ Future<List<Grocery>?> catalog(
       ? ['روزانه', 'هفتگی', 'ماهانه', 'مهمانی', 'سفر']
       : ['Daily', 'Weekly', 'Monthly', 'Party', 'Travel'];
   const presets = [
-    [0, 15, 28 + 15, 63],
+    [0, 15, 43, 63],
     [1, 7, 18, 30, 45, 60, 61, 62, 64],
     [7, 14, 75, 90, 105, 107, 108, 122, 180, 210],
     [30, 46, 47, 131, 135, 150, 230],
@@ -115,6 +116,7 @@ Future<List<Grocery>?> catalog(
             all
                 .where(
                   (g) =>
+                      !hidden.contains(g.title) &&
                       (!stars || favs.contains(g.title)) &&
                       (filter.isEmpty || g.category == filter) &&
                       groceryKey('${g.title} ${g.alt}').contains(q),
@@ -181,12 +183,57 @@ Future<List<Grocery>?> catalog(
                       ],
                     ),
                   ),
+                  if (hidden.isNotEmpty)
+                    TextButton(
+                      onPressed: () {
+                        set(() => hidden.clear());
+                        prefs.remove('shopping.catalog.hidden');
+                      },
+                      child: Text(
+                        fa
+                            ? 'بازگرداندن اقلام پنهان'
+                            : 'Restore hidden products',
+                      ),
+                    ),
                   Expanded(
                     child: ListView.builder(
                       itemCount: list.length,
                       itemBuilder: (c, i) {
                         final g = list[i], locked = has(g);
                         return ListTile(
+                          onLongPress: () async {
+                            final yes = await showDialog<bool>(
+                              context: c,
+                              builder: (ctx) => AlertDialog(
+                                title: Text(g.title),
+                                content: Text(
+                                  fa
+                                      ? 'این قلم از بانک خرید پنهان شود؟ فهرست‌های قبلی دست‌نخورده می‌مانند.'
+                                      : 'Hide from catalog? Existing lists are unaffected.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: Text(fa ? 'لغو' : 'Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: Text(fa ? 'پنهان کردن' : 'Hide'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (yes == true && c.mounted) {
+                              set(() {
+                                hidden.add(g.title);
+                                selected.remove(g);
+                              });
+                              await prefs.setStringList(
+                                'shopping.catalog.hidden',
+                                hidden,
+                              );
+                            }
+                          },
                           leading: Icon(
                             icons[g.group],
                             color: Colors

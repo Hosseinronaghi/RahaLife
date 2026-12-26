@@ -175,7 +175,7 @@ class _DayJournalState extends State<DayJournal> {
     if (v == null) return t('ثبت نشده', 'Not logged');
     if (i == 1) return digits('$v / 10');
     if (i == 7) return digits('$v kg');
-    if (i >= 8) return t('ثبت شده', 'Recorded');
+    if (i >= 8 || v is List && v.isEmpty) return t('ثبت شده', 'Recorded');
     final names = (fa ? fields[i].$6 : fields[i].$7).split('|');
     return (v is List ? v : [v])
         .map((n) => n is int && n >= 0 && n < names.length ? names[n] : '…')
@@ -185,6 +185,20 @@ class _DayJournalState extends State<DayJournal> {
   Future<void> edit(int i) async {
     final field = fields[i], key = field.$1, base = row;
     Object? v = base?[key];
+    final extras = switch (i) {
+      1 => {
+        'painWhere': t('محل درد', 'Location'),
+        'painType': t('نوع درد', 'Type'),
+        'painTime': t('مدت درد', 'Duration'),
+      },
+      3 => {'symptomOther': t('علائم دیگر', 'Other symptoms')},
+      9 => {
+        'temperature': t('دمای پایه (°C)', 'Basal temperature (°C)'),
+        'ovulationTest': t('نتیجهٔ تست تخمک‌گذاری', 'Ovulation test result'),
+      },
+      _ => <String, String>{},
+    };
+    final values = {for (final k in extras.keys) k: base?[k]?.toString() ?? ''};
     final choices = (fa ? field.$6 : field.$7).split('|');
     final symptoms = {if (v is List) ...v.whereType<int>()};
     String? error;
@@ -245,6 +259,13 @@ class _DayJournalState extends State<DayJournal> {
                       ),
                   ],
                 ),
+              for (final entry in extras.entries)
+                TextFormField(
+                  initialValue: values[entry.key],
+                  maxLength: 90,
+                  decoration: InputDecoration(labelText: entry.value),
+                  onChanged: (s) => values[entry.key] = s.trim(),
+                ),
               if (error != null)
                 Text(
                   error!,
@@ -257,6 +278,7 @@ class _DayJournalState extends State<DayJournal> {
               TextButton(
                 onPressed: () {
                   v = null;
+                  values.clear();
                   Navigator.pop(c, true);
                 },
                 child: Text(t('پاک کردن', 'Clear')),
@@ -280,7 +302,14 @@ class _DayJournalState extends State<DayJournal> {
                   }
                   v = n;
                 }
-                if (v == null || v == '' || i == 3 && symptoms.isEmpty) {
+                final extra = values.values.any((e) => e.isNotEmpty);
+                if (extra && i == 9 && (v == null || v == '')) {
+                  v = t('ثبت شاخص‌ها', 'Measurements');
+                }
+                if (extra && i == 3) v = symptoms.toList()..sort();
+                if (v == null ||
+                    v == '' ||
+                    i == 3 && symptoms.isEmpty && !extra) {
                   set(() => error = t('یک مقدار وارد کنید', 'Enter a value'));
                   return;
                 }
@@ -295,8 +324,13 @@ class _DayJournalState extends State<DayJournal> {
     if (accepted != true || !mounted) return;
     setState(() => busy = true);
     final id = journalId(date);
-    final next = <String, Object?>{...?base, 'id': id, key: v}
-      ..removeWhere((k, x) => x == null);
+    final next = <String, Object?>{
+      ...?base,
+      'id': id,
+      key: v,
+      for (final k in extras.keys)
+        k: values[k]?.isNotEmpty == true ? values[k] : null,
+    }..removeWhere((k, x) => x == null);
     try {
       await repo.atomic(() async {
         if (base == null) {
@@ -330,36 +364,86 @@ class _DayJournalState extends State<DayJournal> {
       final rows = await repo.loadAll(kind)
         ..sort((a, b) => a['id'].toString().compareTo(b['id'].toString()));
       if (!mounted) return;
-      final days = rows.reversed.toList();
+      var months = 3;
+      final now = DateTime.now();
+      final recent = rows.reversed.toList();
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
-        builder: (c) => ListView.builder(
-          itemCount: days.length + 1,
-          itemBuilder: (c, i) {
-            if (i == 0) {
-              return ListTile(
-                title: Text(t('گزارش و تاریخچه', 'Journal history')),
-                subtitle: Text(
-                  t(
-                    '${digits(days.length)} روز ثبت شده · نمودار شدت درد',
-                    '${days.length} days · pain scores',
-                  ),
-                ),
-              );
-            }
-            final record = days[i - 1],
-                d = DateTime.parse(record['id'] as String),
-                pain = record['pain'];
-            return ListTile(
-              title: Text(primaryDateLabel(d, locale)),
-              subtitle: pain is num
-                  ? LinearProgressIndicator(value: pain / 10)
-                  : null,
-              trailing: pain == null ? null : Text(label(1, pain)),
-              onTap: () {
-                Navigator.pop(c);
-                load(d);
+        builder: (c) => StatefulBuilder(
+          builder: (c, redraw) {
+            final cutoff = journalId(
+              DateTime(now.year, now.month - months + 1, 1),
+            );
+            final days = recent
+                .where(
+                  (r) =>
+                      months == 0 || r['id'].toString().compareTo(cutoff) >= 0,
+                )
+                .toList();
+            final painScores = days.map((e) => e['pain']).whereType<num>();
+            final mean = painScores.isEmpty
+                ? '—'
+                : (painScores.reduce((a, b) => a + b) / painScores.length)
+                      .toStringAsFixed(1);
+            final bleeding = days
+                .where((e) => e['flow'] is int && (e['flow'] as int) > 0)
+                .length;
+            return ListView.builder(
+              itemCount: days.length + 1,
+              itemBuilder: (c, i) {
+                if (i == 0) {
+                  return Column(
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final n in [3, 6, 12, 0])
+                            ChoiceChip(
+                              label: Text(
+                                n == 0
+                                    ? t('همه', 'All')
+                                    : t('${digits(n)} ماه', '$n months'),
+                              ),
+                              selected: n == months,
+                              onSelected: (_) => redraw(() => months = n),
+                            ),
+                        ],
+                      ),
+                      Text(
+                        t(
+                          'میانگین درد ${digits(mean)} · روزهای خونریزی ${digits(bleeding)}',
+                          'Average pain $mean · $bleeding bleeding days',
+                        ),
+                      ),
+                      ListTile(
+                        title: Text(t('گزارش و تاریخچه', 'Journal history')),
+                        subtitle: Text(
+                          t(
+                            '${digits(days.length)} روز ثبت شده · نمودار شدت درد',
+                            '${days.length} days · pain scores',
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                final record = days[i - 1],
+                    d = DateTime.parse(record['id'] as String),
+                    pain = record['pain'];
+                return ListTile(
+                  title: Text(primaryDateLabel(d, locale)),
+                  isThreeLine: false,
+
+                  subtitle: pain is num
+                      ? LinearProgressIndicator(value: pain / 10)
+                      : null,
+                  trailing: pain == null ? null : Text(label(1, pain)),
+                  onTap: () {
+                    Navigator.pop(c);
+                    load(d);
+                  },
+                );
               },
             );
           },
@@ -389,6 +473,15 @@ class _DayJournalState extends State<DayJournal> {
     final has = forecast?.hasEnoughHistory == true;
     final left = has ? calendarDays(forecast!.start, date) : null;
     final count = has ? forecast!.intervalDays : 0;
+    final intervals = [
+      for (var i = 1; i < logs.length; i++)
+        calendarDays(logs[i].startDate, logs[i - 1].startDate),
+    ];
+    final estimated =
+        has &&
+        intervals.reversed.take(6).every((n) => n >= 26 && n <= 32) &&
+        day != null &&
+        day <= count;
     final start = DateTime(
       date.year,
       date.month,
@@ -415,6 +508,7 @@ class _DayJournalState extends State<DayJournal> {
                         day ?? 0,
                         forecast?.durationDays ?? 0,
                         scheme.outlineVariant,
+                        estimated,
                       ),
                       child: SizedBox.square(
                         dimension: 204,
@@ -467,6 +561,18 @@ class _DayJournalState extends State<DayJournal> {
                       ),
                     ),
                   ),
+                  if (estimated)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        t(
+                          'فیروزه‌ای · احتمال باروری در روزهای ۸ تا ۱۹\nیاسی · بازهٔ احتمالی تخمک‌گذاری، حدود ۱۰ تا ۱۶ روز پیش از دورهٔ بعد\nتقریبی است. برای پیشگیری از بارداری به این برآورد تکیه نکنید.',
+                          'Teal · possible fertile days 8–19\nLilac · possible ovulation ~10–16 days before next period\nEstimates only. Do not rely on these for contraception.',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
                   const SizedBox(height: 6),
                 ] else
                   TextButton.icon(
@@ -677,7 +783,8 @@ class _DayJournalState extends State<DayJournal> {
 }
 
 class _Ring extends CustomPainter {
-  _Ring(this.count, this.day, this.duration, this.base);
+  _Ring(this.count, this.day, this.duration, this.base, this.estimated);
+  final bool estimated;
   final int count, day, duration;
   final Color base;
   @override
@@ -695,7 +802,23 @@ class _Ring extends CustomPainter {
     final step = math.pi * 2 / count;
     for (int i = 0; i < count; i++) {
       final a = i * step - math.pi / 2;
-      pen.color = i < duration ? const Color(0xffdc6489) : base;
+      pen.color = i < duration
+          ? const Color(0xffdc6489)
+          : estimated && i >= 7 && i <= 18
+          ? const Color(0xff42b8ae)
+          : base;
+      if (estimated && count - i >= 10 && count - i <= 16) {
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: r - 10),
+          a + .03,
+          step - .06,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4
+            ..color = const Color(0xffa78bda),
+        );
+      }
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: r),
         a + .055,
@@ -715,6 +838,7 @@ class _Ring extends CustomPainter {
 
   @override
   bool shouldRepaint(_Ring old) =>
+      old.estimated != estimated ||
       old.count != count ||
       old.day != day ||
       old.duration != duration ||

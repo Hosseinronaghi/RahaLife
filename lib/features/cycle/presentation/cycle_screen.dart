@@ -1,3 +1,5 @@
+import 'cycle_gate.dart';
+import '../../../core/security/device_gate.dart';
 import 'day_journal.dart';
 import '../../../core/widgets/retained_popup.dart';
 import '../../../core/notifications/agenda.dart';
@@ -43,6 +45,15 @@ class CycleScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.cycle),
         actions: [
+          if (DeviceGate.supported)
+            ValueListenableBuilder(
+              valueListenable: CycleGate.enabled,
+              builder: (c, on, _) => IconButton(
+                tooltip: fa ? 'قفل چرخه' : 'Cycle lock',
+                onPressed: () => CycleGate.configure(context),
+                icon: Icon(on ? Icons.lock_outline : Icons.lock_open),
+              ),
+            ),
           IconButton(
             tooltip: l10n.privacy,
             onPressed: () => _showPrivacy(context, ref, hideSensitive),

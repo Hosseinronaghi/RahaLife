@@ -30,14 +30,16 @@ class ModuleEntriesScreen extends ConsumerWidget {
             .toList()
           ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
     final now = DateTime.now();
+    final days = <String, int?>{};
     if (type == HomeEntryType.birthday) {
+      for (final e in items) {
+        days[e.id] = birthdayDaysAway(e, now);
+      }
       items.sort((a, b) {
         final group = birthdayGroup(a, now).compareTo(birthdayGroup(b, now));
         return group != 0
             ? group
-            : (birthdayDaysAway(a, now) ?? 9999).compareTo(
-                birthdayDaysAway(b, now) ?? 9999,
-              );
+            : (days[a.id] ?? 9999).compareTo(days[b.id] ?? 9999);
       });
     }
     final color = homeEntryTypeColor(type, Theme.of(context).colorScheme);
@@ -146,6 +148,13 @@ class ModuleEntriesScreen extends ConsumerWidget {
                           [
                             if (homeEntrySubtypeLabel(l10n, entry) != null)
                               homeEntrySubtypeLabel(l10n, entry)!,
+                            if (entry.subtype == 'anniversary')
+                              fa ? 'سالگرد' : 'Anniversary',
+                            if (days[entry.id] case final int left)
+                              localizeDigits(
+                                fa ? '$left روز مانده' : 'In $left days',
+                                Localizations.localeOf(context),
+                              ),
                             compactDualDate(
                               entry.dateTime,
                               Localizations.localeOf(context),

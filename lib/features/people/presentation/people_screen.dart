@@ -1,3 +1,8 @@
+import '../../calendar/domain/calendar_system.dart';
+import '../../home/domain/home_entry.dart';
+import '../../home/domain/birthday_occurrence.dart';
+import '../../home/presentation/birthday_form.dart';
+import '../../home/presentation/home_controller.dart';
 import '../../../core/widgets/retained_popup.dart';
 import '../../../core/widgets/calendar_date_picker.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +14,37 @@ import '../domain/person.dart';
 
 import 'people_controller.dart';
 
+String birthdaySummary(Person person, Locale locale, DateTime today) {
+  final d = person.birthDate!;
+  final system = switch (person.birthCalendar) {
+    'jalali' => CalendarSystem.solar,
+    'lunar' => CalendarSystem.lunar,
+    _ => CalendarSystem.gregorian,
+  };
+  final p = system.parts(d), now = system.parts(today);
+  final n = system.date(now.year, p.month, p.day);
+  final age = now.year - p.year - (n.isAfter(today) ? 1 : 0);
+  final left = birthdayDaysAway(
+    HomeEntry(
+      id: person.id,
+      type: HomeEntryType.birthday,
+      title: person.name,
+      calendar: person.birthCalendar,
+      dateTime: d,
+    ),
+    today,
+  );
+  final fa = locale.languageCode == 'fa';
+  return localizeDigits(
+    '${fa ? '$age سال' : 'Age $age'}${left == null
+        ? ''
+        : fa
+        ? ' · $left روز تا تولد'
+        : ' · $left days to birthday'}',
+    locale,
+  );
+}
+
 class PeopleScreen extends ConsumerWidget {
   const PeopleScreen({super.key});
 
@@ -16,6 +52,7 @@ class PeopleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final people = ref.watch(peopleProvider);
+    final entries = ref.watch(effectiveHomeEntriesProvider);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.people)),
       body: people.isEmpty
@@ -80,6 +117,40 @@ class PeopleScreen extends ConsumerWidget {
                             if (person.email?.isNotEmpty ?? false)
                               Text(person.email!),
                             if (person.birthDate != null) ...[
+                              Text(
+                                birthdaySummary(
+                                  person,
+                                  Localizations.localeOf(context),
+                                  DateTime.now(),
+                                ),
+                              ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.notifications_outlined),
+                                label: Text(l10n.birthdayReminder),
+                                onPressed: () {
+                                  final existing = entries
+                                      .where(
+                                        (e) =>
+                                            e.type == HomeEntryType.birthday &&
+                                            e.personId == person.id,
+                                      )
+                                      .firstOrNull;
+                                  Navigator.pop(context);
+                                  showBirthdayForm(
+                                    context,
+                                    entry:
+                                        existing ??
+                                        HomeEntry(
+                                          id: 'person-birthday:${person.id}',
+                                          type: HomeEntryType.birthday,
+                                          title: person.name,
+                                          dateTime: person.birthDate!,
+                                          personId: person.id,
+                                          calendar: person.birthCalendar,
+                                        ),
+                                  );
+                                },
+                              ),
                               const SizedBox(height: 8),
                               Text(
                                 '${l10n.birthdayDate}: ${compactDualDate(person.birthDate!, Localizations.localeOf(context))}',
