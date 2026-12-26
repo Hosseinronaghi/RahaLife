@@ -83,7 +83,11 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import json,os,subprocess,time
-          for run,expected in [(51924074842,os.environ['BUILD']),(51925470378,'173d89ba0db07d3f05e1edc1f0eb6301a6777909')]:
+          for run,expected in [(51925898620,'1238b8c0ff54bf49efdd7b8fbe69262152c360d2'),(51925470378,'173d89ba0db07d3f05e1edc1f0eb6301a6777909'),(51926884225,'0bc701891640af8d40c02d4def0bfa23832cb054')]:
+              diff=json.loads(subprocess.check_output(['gh','api','repos/'+os.environ['GH_REPO']+'/compare/'+os.environ['BUILD']+'...'+expected]))
+              allowed={'.github/workflows/android-upgrade-preview.yml','.github/workflows/flutter-ci.yml','test/module_layout_test.dart','test/interactions_4059_test.dart','tool/test_android_upgrade.py','tool/source_integrity.json'}
+              assert diff['status']=='ahead' and 0<len(diff['files'])<=len(allowed)
+              assert all((f['status']=='modified' and f['filename'] in allowed) or (f['status']=='added' and f['filename']=='test/interactions_4059_test.dart') for f in diff['files'])
               for _ in range(50):
                   data=json.loads(subprocess.check_output(['gh','api','repos/'+os.environ['GH_REPO']+'/actions/runs/'+str(run)]))
                   assert data['head_sha']==expected
@@ -112,7 +116,7 @@ jobs:
 
           برای ویندوز x64 پوشه را کامل استخراج کنید و raha_life.exe را اجرا کنید. در لینوکس x64 پس از استخراج، ./raha_life را اجرا کنید. در اوبونتو ۲۴٫۰۴ بسته‌های `libgtk-3-0t64 libsecret-1-0 libwebkit2gtk-4.1-0 libmpv2 ffmpeg` را نصب کنید. انتشار در فروشگاه‌ها جداگانه انجام می‌شود.
 
-          [آزمون ارتقا](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51924074842) · [آزمون ظرفیت و چیدمان](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51925470378) · [راهنما و محدودیت‌ها](https://github.com/Hosseinronaghi/RahaLife/blob/v2.1.0/docs/RELEASE_210_FA.md)
+          [آزمون ارتقا](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51925898620) · [آزمون ظرفیت و چیدمان](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51925470378) · [آزمون‌های تعاملی](https://github.com/Hosseinronaghi/RahaLife/actions/runs/51926884225) · [راهنما و محدودیت‌ها](https://github.com/Hosseinronaghi/RahaLife/blob/v2.1.0/docs/RELEASE_210_FA.md)
           NOTES
           gh release create v2.1.0 --draft --target "$BUILD" --title 'Raha Life 2.1.0 (4059) • Android, Windows, Linux' --notes-file notes.md stage/*
           rid="$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name=="v2.1.0" and .draft) | .id')"
