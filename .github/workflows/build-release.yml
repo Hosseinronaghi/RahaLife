@@ -3,7 +3,7 @@ name: Build Raha Life
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'review/raha-4058', 'review/raha-rust-2', master, 'review/v0.10.0-dev.5']
+    branches: [main, 'release/rahalife-4059', 'review/raha-4058', 'review/raha-rust-2', master, 'review/v0.10.0-dev.5']
     tags: ['v*']
 
 permissions:
@@ -105,7 +105,7 @@ jobs:
 
 
   web:
-    if: github.ref != 'refs/heads/review/raha-rust-2' && github.ref != 'refs/heads/review/raha-4058'
+    if: github.ref != 'refs/heads/release/rahalife-4059' && github.ref != 'refs/heads/review/raha-rust-2' && github.ref != 'refs/heads/review/raha-4058'
     name: Web release package
     runs-on: ubuntu-latest
     timeout-minutes: 45

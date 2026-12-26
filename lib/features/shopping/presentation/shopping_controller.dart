@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import '../../../core/persistence/write_status.dart';
 
 import 'dart:async';
@@ -83,25 +84,62 @@ class ShoppingNotifier extends StateNotifier<List<ShoppingListData>> {
     WriteStatus.track(_persist(), retry: _persist);
   }
 
-  void addItems(String listId, List<String> itemTitles) {
+  void addItems(String listId, List<String> itemTitles) => addProducts(
+    listId,
+    itemTitles.map(
+      (t) => (title: t, alt: t, unit: '', category: '', group: 20),
+    ),
+  );
+  void addProducts(String listId, Iterable<Grocery> products) {
+    final list = state.firstWhere((e) => e.id == listId);
+    final keys = list.items.map((e) => groceryKey(e.title)).toSet();
+    final additions = [
+      for (final g in products)
+        if (g.title.trim().isNotEmpty &&
+            !keys.contains(groceryKey(g.alt)) &&
+            keys.add(groceryKey(g.title)))
+          ShoppingItemData(
+            id: _uuid.v4(),
+            title: g.title.trim(),
+            unit: g.unit.isEmpty ? null : g.unit,
+            quantity: g.unit.isEmpty ? null : 1,
+          ),
+    ];
+    if (additions.isEmpty) return;
     state = [
-      for (final list in state)
-        if (list.id == listId)
-          list.copyWith(
-            items: [
-              ...list.items,
-              ...itemTitles
-                  .where((item) => item.trim().isNotEmpty)
-                  .map(
-                    (item) =>
-                        ShoppingItemData(id: _uuid.v4(), title: item.trim()),
-                  ),
-            ],
-          )
-        else
-          list,
+      for (final row in state)
+        row.id == listId
+            ? row.copyWith(
+                items: [...list.items, ...additions],
+                completed: false,
+              )
+            : row,
     ];
     WriteStatus.track(_persist(), retry: _persist);
+  }
+
+  bool editProduct(String listId, ShoppingItemData updated) {
+    final list = state.firstWhere((e) => e.id == listId);
+    if (list.items.any(
+      (e) =>
+          e.id != updated.id &&
+          groceryKey(e.title) == groceryKey(updated.title),
+    )) {
+      return false;
+    }
+    state = [
+      for (final row in state)
+        row.id == listId
+            ? row.copyWith(
+                items: [
+                  for (final item in row.items)
+                    item.id == updated.id ? updated : item,
+                ],
+              )
+            : row,
+    ];
+    WriteStatus.track(_persist(), retry: _persist);
+    return true;
   }
 
   void toggleItem(String listId, String itemId) {

@@ -288,6 +288,10 @@ Future<void> showPersonForm(
                       child: Text(fa ? 'شمسی' : 'Jalali'),
                     ),
                     DropdownMenuItem(
+                      value: 'lunar',
+                      child: Text(fa ? 'قمری محاسباتی' : 'Tabular Hijri'),
+                    ),
+                    DropdownMenuItem(
                       value: 'gregorian',
                       child: Text(fa ? 'میلادی' : 'Gregorian'),
                     ),

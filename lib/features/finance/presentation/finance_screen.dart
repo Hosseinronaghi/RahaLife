@@ -113,8 +113,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       financeTypeLabel(l10n, type),
                   ],
                   current: (filter?.index ?? -1) + 1,
-                  onTap: (i) => setState(() =>
-                      filter = i == 0 ? null : FinanceTransactionType.values[i - 1]),
+                  onTap: (i) => setState(
+                    () => filter = i == 0
+                        ? null
+                        : FinanceTransactionType.values[i - 1],
+                  ),
                 ),
                 const SizedBox(height: 14),
                 if (transactions.isEmpty)
@@ -143,8 +146,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       ),
                       subtitle: Text(
                         [
-                          if (state.accounts.length > 1 || !currencies.containsKey(item.accountId))
-                            financeCurrencyLabel(context, currencies[item.accountId] ?? '?'),
+                          if (state.accounts.length > 1 ||
+                              !currencies.containsKey(item.accountId))
+                            financeCurrencyLabel(
+                              context,
+                              currencies[item.accountId] ?? '?',
+                            ),
                           if (item.category?.isNotEmpty ?? false)
                             financeCategoryLabel(l10n, item.category!),
                           compactDualDate(
@@ -156,7 +163,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                               item.type == FinanceTransactionType.receivable)
                             item.paid ? l10n.paid : l10n.unpaid,
                           if (item.paidAt != null)
-                            compactDualDate(item.paidAt!, Localizations.localeOf(context)),
+                            compactDualDate(
+                              item.paidAt!,
+                              Localizations.localeOf(context),
+                            ),
                         ].join(' • '),
                       ),
                       trailing: SizedBox(
@@ -380,15 +390,17 @@ Future<void> showFinanceForm(
   WidgetRef ref, {
   String? projectId,
   FinanceTransaction? existing,
+  String? prefill,
+  String? prefillNote,
 }) async {
   final l10n = AppLocalizations.of(context);
   final formKey = GlobalKey<FormState>();
   final amount = TextEditingController(
     text: existing == null
-        ? ''
+        ? prefill ?? ''
         : Money(minorUnits: existing.amountMinor, currencyCode: '').decimal,
   );
-  final note = TextEditingController(text: existing?.note ?? '');
+  final note = TextEditingController(text: existing?.note ?? prefillNote ?? '');
   final billIdentifier = TextEditingController(
     text: existing?.billIdentifier ?? '',
   );
@@ -608,7 +620,8 @@ Future<void> showFinanceForm(
                       ),
                     ),
                     const SizedBox(height: 10),
-                    ButtonRows(children: [
+                    ButtonRows(
+                      children: [
                         OutlinedButton.icon(
                           onPressed: () async {
                             final selected = await showDatePicker(

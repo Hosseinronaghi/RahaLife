@@ -14,7 +14,7 @@ if (!$ValidateOnly) {
     $xml.Package.Identity.Name = $name
     $xml.Package.Identity.Publisher = $publisher
     $xml.Package.Properties.PublisherDisplayName = $display
-    $file = 'RahaLife-2.0.4058.0-x64.msix'
+    $file = 'RahaLife-2.1.4059.0-x64.msix'
 }
 $xml.Save("$PSScriptRoot/layout/AppxManifest.xml")
 & $make.FullName pack /d "$PSScriptRoot/layout" /p "$PSScriptRoot/$file" /o

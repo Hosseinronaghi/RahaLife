@@ -35,6 +35,7 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
   String calendar = 'jalali';
   String? personId;
   Person? selected;
+  bool anniversary = false;
   bool busy = false;
   bool loading = true;
   Map<String, Object?>? initialEntry;
@@ -47,6 +48,7 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
     super.initState();
     final e = widget.entry;
     if (e != null) {
+      anniversary = e.subtype == 'anniversary';
       name.text = e.title;
       date = e.dateTime;
       calendar = e.calendar;
@@ -187,6 +189,23 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
                     (e) => e['type'] == 'birthday' && e['personId'] == personId,
                   )
                   .firstOrNull;
+        if (linked != null && linked['id'] != widget.entry?.id) {
+          throw StateError('Edit existing linked reminder instead');
+        }
+        String? newPerson;
+        if (!anniversary && personId == null) {
+          newPerson = const Uuid().v4();
+          await repository.upsert(
+            'person',
+            Person(
+              id: newPerson,
+              name: name.text.trim(),
+              relationship: relation.text.trim(),
+              birthDate: date,
+              birthCalendar: calendar,
+            ).toJson(),
+          );
+        }
         final id =
             linked?['id']?.toString() ??
             old?['id']?.toString() ??
@@ -198,7 +217,8 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
           'title': name.text.trim(),
           'dateTime': date.toIso8601String(),
           'calendar': calendar,
-          'personId': personId,
+          'personId': personId ?? newPerson,
+          if (anniversary) 'subtype': 'anniversary',
           'relationship': relation.text.trim(),
           'details': notes.text.trim(),
           'completed': false,
@@ -272,6 +292,36 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
       selected ??= p;
       _confirmedPersonEdit = true;
     }
+    if (!anniversary && personId == null && name.text.trim().isNotEmpty) {
+      final exists = ref
+          .read(peopleProvider)
+          .any((p) => p.name.trim() == name.text.trim());
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(t('ایجاد فرد جدید؟', 'Create person?')),
+          content: Text(
+            exists
+                ? t(
+                    'فردی با همین نام وجود دارد. برای ارتباط، لغو را بزن و فرد را از فهرست انتخاب کن.',
+                    'Same name exists. Cancel to select that person.',
+                  )
+                : name.text.trim(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(t('لغو', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(t('ایجاد فرد', 'Create')),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
     await save();
   }
 
@@ -293,13 +343,51 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
             children: [
               if (loading) const LinearProgressIndicator(),
               Text(
-                t('ثبت تولد', 'Birthday'),
+                t('تولدها و سالگردها', 'Birthdays & anniversaries'),
                 style: Theme.of(c).textTheme.titleLarge,
               ),
               const SizedBox(height: 20),
+              if (widget.entry == null)
+                SwitchListTile(
+                  title: Text(t('ثبت سالگرد', 'Anniversary')),
+                  value: anniversary,
+                  onChanged: (v) => setState(() {
+                    anniversary = v;
+                    personId = null;
+                    selected = null;
+                    name.clear();
+                    relation.clear();
+                  }),
+                ),
+              if (!anniversary)
+                DropdownButtonFormField<String>(
+                  key: ValueKey(personId),
+                  initialValue: people.any((p) => p.id == personId)
+                      ? personId
+                      : '',
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: t('فرد مرتبط', 'Related person'),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: Text(
+                        t('ثبت به‌عنوان فرد جدید', 'Create a new person'),
+                      ),
+                    ),
+                    for (final p in people)
+                      DropdownMenuItem(value: p.id, child: Text(p.name)),
+                  ],
+                  onChanged: busy ? null : choosePerson,
+                ),
               TextField(
                 controller: name,
-                decoration: InputDecoration(labelText: t('نام', 'Name')),
+                decoration: InputDecoration(
+                  labelText: anniversary
+                      ? t('عنوان سالگرد', 'Anniversary title')
+                      : t('نام', 'Name'),
+                ),
               ),
               const SizedBox(height: 16),
               SegmentedButton<String>(
@@ -307,6 +395,10 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
                   ButtonSegment(
                     value: 'jalali',
                     label: Text(t('شمسی', 'Jalali')),
+                  ),
+                  ButtonSegment(
+                    value: 'lunar',
+                    label: Text(t('قمری', 'Hijri')),
                   ),
                   ButtonSegment(
                     value: 'gregorian',
@@ -331,32 +423,14 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
                 },
               ),
               const SizedBox(height: 16),
-              TextField(
-                controller: relation,
-                decoration: InputDecoration(
-                  labelText: t('نسبت', 'Relationship'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                key: ValueKey(personId),
-                initialValue: people.any((p) => p.id == personId)
-                    ? personId
-                    : '',
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: t('فرد مرتبط', 'Related person'),
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: '',
-                    child: Text(t('بدون فرد مرتبط', 'No linked person')),
+              if (!anniversary)
+                TextField(
+                  controller: relation,
+                  decoration: InputDecoration(
+                    labelText: t('نسبت', 'Relationship'),
                   ),
-                  for (final p in people)
-                    DropdownMenuItem(value: p.id, child: Text(p.name)),
-                ],
-                onChanged: busy ? null : choosePerson,
-              ),
+                ),
+              const SizedBox(height: 16),
               const SizedBox(height: 16),
               TextField(
                 controller: notes,

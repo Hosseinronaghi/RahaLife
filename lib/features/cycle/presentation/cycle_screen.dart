@@ -1,3 +1,4 @@
+import 'day_journal.dart';
 import '../../../core/widgets/retained_popup.dart';
 import '../../../core/notifications/agenda.dart';
 import '../domain/cycle_forecast.dart';
@@ -24,7 +25,6 @@ class CycleScreen extends ConsumerWidget {
     final hideSensitive = ref.watch(cyclePrivacyProvider);
     final fa = locale.languageCode == 'fa';
     final forecast = CycleForecast.fromLogs(logs);
-    final predicted = forecast?.hasEnoughHistory == true ? forecast!.start : null;
     final conflicts =
         (ref.watch(agendaProvider).asData?.value ?? <AgendaItem>[])
             .where(
@@ -34,24 +34,11 @@ class CycleScreen extends ConsumerWidget {
                   e.type != 'cycle_conflict' &&
                   e.type != 'birthday' &&
                   e.type != 'medication' &&
-                  (forecast?.hasEnoughHistory == true && forecast!.overlaps(e.at)),
+                  (forecast?.hasEnoughHistory == true &&
+                      forecast!.overlaps(e.at)),
             )
             .toList();
-    final latest = logs.isEmpty ? null : logs.first;
     final now = DateTime.now();
-    final cycleDay = latest == null
-        ? null
-        : now
-                  .difference(
-                    DateTime(
-                      latest.startDate.year,
-                      latest.startDate.month,
-                      latest.startDate.day,
-                    ),
-                  )
-                  .inDays +
-              1;
-
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.cycle),
@@ -70,7 +57,12 @@ class CycleScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
-          if (forecast != null)
+          DayJournal(
+            logs: logs,
+            private: hideSensitive,
+            add: () => showCycleForm(context, ref),
+          ),
+          if (!hideSensitive && forecast != null)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -79,27 +71,33 @@ class CycleScreen extends ConsumerWidget {
                   children: [
                     Text(
                       forecast.hasEnoughHistory
-                          ? (fa ? 'برآورد بر پایهٔ سوابق شما' : 'Estimate from your records')
-                          : (fa ? 'سابقه برای برآورد شخصی کافی نیست' : 'Not enough history for a personal estimate'),
+                          ? (fa
+                                ? 'برآورد بر پایهٔ سوابق شما'
+                                : 'Estimate from your records')
+                          : (fa
+                                ? 'سابقه برای برآورد شخصی کافی نیست'
+                                : 'Not enough history for a personal estimate'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 8),
-                    if (forecast.hasEnoughHistory) Text(
-                      localizeDigits(
-                        fa
-                            ? 'فاصله: ${forecast.intervalDays} روز · مدت: ${forecast.durationDays} روز · تعداد فاصله‌های ثبت‌شده: ${forecast.samples}'
-                            : 'Interval: ${forecast.intervalDays} days · Duration: ${forecast.durationDays} days · Samples: ${forecast.samples}',
-                        locale,
+                    if (forecast.hasEnoughHistory)
+                      Text(
+                        localizeDigits(
+                          fa
+                              ? 'فاصله: ${forecast.intervalDays} روز · مدت: ${forecast.durationDays} روز · تعداد فاصله‌های ثبت‌شده: ${forecast.samples}'
+                              : 'Interval: ${forecast.intervalDays} days · Duration: ${forecast.durationDays} days · Samples: ${forecast.samples}',
+                          locale,
+                        ),
                       ),
-                    ),
                     Text(
                       fa
                           ? 'این تاریخ تقریبی است؛ هم‌زمانی برنامه‌ها به معنی تداخل پزشکی نیست.'
                           : 'Dates are approximate. Schedule overlap does not imply a medical interaction.',
                     ),
-                    if (forecast.hasEnoughHistory && forecast.start.isBefore(
-                      DateTime(now.year, now.month, now.day),
-                    ))
+                    if (forecast.hasEnoughHistory &&
+                        forecast.start.isBefore(
+                          DateTime(now.year, now.month, now.day),
+                        ))
                       Text(
                         fa
                             ? 'تاریخ برآورد گذشته است؛ برای برآورد تازه، سابقه را به‌روز کنید.'
@@ -136,153 +134,6 @@ class CycleScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              gradient: LinearGradient(
-                begin: AlignmentDirectional.topStart,
-                end: AlignmentDirectional.bottomEnd,
-                colors: [
-                  const Color(0xFFE11D48).withValues(alpha: 0.18),
-                  const Color(0xFFA855F7).withValues(alpha: 0.10),
-                  Theme.of(context).colorScheme.surface,
-                ],
-              ),
-              border: Border.all(
-                color: const Color(0xFFE11D48).withValues(alpha: 0.12),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 54,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE11D48).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: const Icon(
-                        Icons.water_drop_rounded,
-                        color: Color(0xFFE11D48),
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.cycleToday,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          if (cycleDay != null && cycleDay > 0)
-                            Text(
-                              '${l10n.cycleDay} ${localizeDigits(cycleDay.toString(), locale)}',
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                if (predicted != null)
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surface.withValues(alpha: 0.78),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.auto_awesome_rounded,
-                          color: Color(0xFFA855F7),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.estimatedNextCycle,
-                                style: Theme.of(context).textTheme.labelLarge,
-                              ),
-                              Text(
-                                '${compactDualDate(predicted, locale)} • ${l10n.estimated}',
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Text(l10n.cyclePredictionHint),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        l10n.quickLog,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      FilledButton.tonalIcon(
-                        onPressed: () => showCycleForm(context, ref),
-                        icon: const Icon(Icons.add_rounded),
-                        label: Text(l10n.addCycleRecord),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _QuickChip(
-                        icon: Icons.water_drop_outlined,
-                        text: l10n.flowIntensity,
-                        onTap: () => showCycleForm(context, ref),
-                      ),
-                      _QuickChip(
-                        icon: Icons.monitor_heart_outlined,
-                        text: l10n.painLevel,
-                        onTap: () => showCycleForm(context, ref),
-                      ),
-                      _QuickChip(
-                        icon: Icons.mood_rounded,
-                        text: l10n.mood,
-                        onTap: () => showCycleForm(context, ref),
-                      ),
-                      _QuickChip(
-                        icon: Icons.health_and_safety_outlined,
-                        text: l10n.symptoms,
-                        onTap: () => showCycleForm(context, ref),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
           if (logs.isEmpty)
             Card(
               child: Padding(
@@ -369,23 +220,6 @@ class CycleScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _QuickChip extends StatelessWidget {
-  const _QuickChip({
-    required this.icon,
-    required this.text,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String text;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => ActionChip(
-    avatar: Icon(icon, size: 18),
-    label: Text(text),
-    onPressed: onTap,
-  );
 }
 
 Future<void> _showPrivacy(
@@ -675,7 +509,9 @@ Future<void> showCycleForm(
                           predictionReminder: reminder,
                           predictionReminderTime: timeText,
                         );
-                    final forecast = CycleForecast.fromLogs(ref.read(cycleProvider));
+                    final forecast = CycleForecast.fromLogs(
+                      ref.read(cycleProvider),
+                    );
                     if ((reminder.enabled || conflictReminders) &&
                         forecast?.hasEnoughHistory == true) {
                       await ReminderService.instance.requestPermissions();

@@ -51,7 +51,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get goals => 'هدف‌ها';
 
   @override
-  String get birthdays => 'تولد';
+  String get birthdays => 'تولدها و سالگردها';
 
   @override
   String get overdue => 'عقب‌افتاده‌ها';

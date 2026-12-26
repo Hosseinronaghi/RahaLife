@@ -51,7 +51,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get goals => 'Goals';
 
   @override
-  String get birthdays => 'Birthday';
+  String get birthdays => 'Birthdays & anniversaries';
 
   @override
   String get overdue => 'Overdue';

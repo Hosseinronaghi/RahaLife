@@ -1,3 +1,5 @@
+import 'catalog.dart';
+import '../../finance/presentation/finance_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +39,11 @@ class ShoppingListScreen extends ConsumerWidget {
         : entries.where((item) => item.id == list.linkedAffairId).firstOrNull;
     final locale = Localizations.localeOf(context);
 
+    final fa = locale.languageCode == 'fa';
+    final total = list.items.fold<double>(
+      0,
+      (n, i) => n + (i.price ?? 0) * (i.quantity ?? 1),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(list.title),
@@ -89,6 +96,33 @@ class ShoppingListScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.grid_view),
+            label: Text(fa ? 'اقلام همیشگی و سبدها' : 'Catalog and baskets'),
+            onPressed: () async {
+              final rows = await catalog(context, lists, list);
+              if (rows != null && context.mounted) {
+                ref.read(shoppingProvider.notifier).addProducts(list.id, rows);
+              }
+            },
+          ),
+          if (total > 0)
+            ListTile(
+              title: Text(
+                fa ? 'جمع اقلام قیمت‌دار' : 'Subtotal of priced items',
+              ),
+              subtitle: Text(localizeDigits(total.toStringAsFixed(2), locale)),
+              trailing: IconButton(
+                tooltip: fa ? 'پیش‌نویس هزینه' : 'Draft expense',
+                onPressed: () => showFinanceForm(
+                  context,
+                  ref,
+                  prefill: total.toStringAsFixed(2),
+                  prefillNote: list.title,
+                ),
+                icon: const Icon(Icons.add_card),
+              ),
+            ),
           if (list.scheduledAt != null ||
               (list.location?.isNotEmpty ?? false) ||
               related != null)
@@ -154,10 +188,32 @@ class ShoppingListScreen extends ConsumerWidget {
                             : null,
                       ),
                     ),
-                    secondary: Icon(
-                      item.checked
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
+                    subtitle: item.quantity == null && item.price == null
+                        ? null
+                        : Text(
+                            localizeDigits(
+                              '${item.quantity ?? 1} ${item.unit ?? ''}${item.price == null ? '' : ' × ${item.price}'}',
+                              locale,
+                            ),
+                          ),
+                    secondary: IconButton(
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () async {
+                        final v = await editItem(context, item);
+                        if (v != null &&
+                            context.mounted &&
+                            !ref
+                                .read(shoppingProvider.notifier)
+                                .editProduct(list.id, v)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                fa ? 'کالای تکراری' : 'Duplicate product',
+                              ),
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ),
                 ),

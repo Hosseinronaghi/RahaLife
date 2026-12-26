@@ -1,0 +1,1 @@
+Persian classics via Ganjoor. Selected first couplets adapted from https://github.com/namnamir/JSON_of_Classic_Persian_Poems (GPL v3, see GPL-3.txt). Each entry includes its source. Standalone editable data, UTF-8 JSON.

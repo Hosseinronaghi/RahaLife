@@ -1,7 +1,7 @@
 name: raha_life
 description: Premium offline-first bilingual personal organizer with optional online AI assistants.
 publish_to: none
-version: 2.0.0+4058
+version: 2.1.0+4059
 environment:
   sdk: '>=3.12.0 <4.0.0'
 
@@ -56,8 +56,15 @@ flutter:
 
   assets:
     - assets/branding/icon-128.png
+    - assets/daily/
 
   fonts:
+    - family: Nastaliq
+      fonts:
+        - asset: assets/fonts/Nastaliq.ttf
+    - family: Marhey
+      fonts:
+        - asset: assets/fonts/Marhey.ttf
     - family: Vazirmatn
       fonts:
         - asset: assets/fonts/Vazirmatn.ttf

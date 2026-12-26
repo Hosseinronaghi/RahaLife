@@ -1,3 +1,6 @@
+import '../../daily/daily_card.dart';
+import '../../daily/observances.dart';
+import '../../profile/presentation/profile_screen.dart';
 import '../../../core/widgets/space_grid.dart';
 import '../../calendar/domain/calendar_system.dart';
 import '../../../core/widgets/action_grid.dart';
@@ -50,6 +53,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
   void initState() {
     super.initState();
     _load();
+    unawaited(loadEventFilter());
     var day = DateTime.now();
     timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) {
@@ -248,6 +252,8 @@ class _TodayState extends ConsumerState<TodayScreen> {
       ),
     );
     final settings = ref.watch(appSettingsProvider);
+    final profile = ref.watch(displayProfileProvider).valueOrNull;
+    final name = profile?['name']?.toString().trim() ?? '';
     final modules = slots
         .map(
           (n) => AppModule.values.firstWhere(
@@ -264,35 +270,65 @@ class _TodayState extends ConsumerState<TodayScreen> {
         padding: EdgeInsets.all(MediaQuery.sizeOf(c).width < 550 ? 16 : 24),
         decoration: BoxDecoration(
           color: scheme.surfaceContainerLow,
-          border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: .65),
+          ),
           borderRadius: BorderRadius.circular(24),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(header: true, child: Text(
-              primaryDateLabel(date, locale),
-              key: const ValueKey('home-date'),
-              style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-            )),
-            const SizedBox(height: 16),
-            _DayStrip(now: now, offset: offset,
-              onChanged: (i) => setState(() => offset = i)),
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      primaryDateLabel(date, locale),
+                      key: const ValueKey('home-date'),
+                      style: Theme.of(c).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '(${dateLabel(date, locale, locale.languageCode == 'fa' ? CalendarSystem.gregorian : CalendarSystem.solar)})',
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            Observances(date, brief: true),
             const SizedBox(height: 12),
-            IntrinsicHeight(child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _Metric(
-                  value: localizedNumber(daily.length, locale),
-                  label: tr(c, 'برنامهٔ روز', 'Planned'),
-                )),
-                const SizedBox(width: 10),
-                Expanded(child: _Metric(
-                  value: localizedNumber(done, locale),
-                  label: tr(c, 'انجام‌شده', 'Completed'),
-                )),
-              ],
-            )),
+            _DayStrip(
+              now: now,
+              offset: offset,
+              onChanged: (i) => setState(() => offset = i),
+            ),
+            const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _Metric(
+                      value: localizedNumber(daily.length, locale),
+                      label: tr(c, 'برنامهٔ روز', 'Planned'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Metric(
+                      value: localizedNumber(done, locale),
+                      label: tr(c, 'انجام‌شده', 'Completed'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (daily.isNotEmpty) ...[
               const SizedBox(height: 14),
               LinearProgressIndicator(
@@ -321,6 +357,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
         ),
       ),
       const SizedBox(height: 16),
+      DailyCard(today: now),
       if (schedule.isLoading)
         const Center(child: CircularProgressIndicator())
       else if (schedule.hasError)
@@ -433,7 +470,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
         children: [
           Expanded(
             child: Text(
-              tr(c, 'فضاهای من', 'My spaces'),
+              tr(c, 'فضای من', 'My spaces'),
               style: Theme.of(c).textTheme.titleLarge,
             ),
           ),
@@ -444,9 +481,15 @@ class _TodayState extends ConsumerState<TodayScreen> {
         ],
       ),
       const SizedBox(height: 12),
-      SpaceGrid(modules: modules, open: (module) => c.push(appModuleRoute(module))),
+      SpaceGrid(
+        modules: modules,
+        open: (module) => c.push(appModuleRoute(module)),
+      ),
       const SizedBox(height: 20),
-      Text(tr(c, 'دسترسی سریع', 'Shortcuts'), style: Theme.of(c).textTheme.titleMedium),
+      Text(
+        tr(c, 'دسترسی سریع', 'Shortcuts'),
+        style: Theme.of(c).textTheme.titleMedium,
+      ),
       const SizedBox(height: 12),
       ActionGrid([
         for (final action in [
@@ -456,31 +499,53 @@ class _TodayState extends ConsumerState<TodayScreen> {
           ('/connections', 'ارتباطات', 'Connections', Icons.people_outline),
           ('/assistant', 'دستیار', 'Assistant', Icons.auto_awesome_outlined),
         ])
-          actionItem(tr(c, action.$2, action.$3), action.$4, () => c.push(action.$1)),
+          actionItem(
+            tr(c, action.$2, action.$3),
+            action.$4,
+            () => c.push(action.$1),
+          ),
       ], columns: 4),
       const SizedBox(height: 20),
-      Text(tr(c, 'همگام‌سازی و پشتیبان', 'Sync and backup'), style: Theme.of(c).textTheme.titleMedium),
+      Text(
+        tr(c, 'همگام‌سازی و پشتیبان', 'Sync and backup'),
+        style: Theme.of(c).textTheme.titleMedium,
+      ),
       const SizedBox(height: 12),
       ActionGrid([
-        actionItem(sync.conflicts > 0 || sync.quarantinedChanges > 0
-            ? tr(c, 'نیاز به بررسی', 'Review sync')
-            : sync.pendingChanges > 0 ? tr(c, 'در انتظار همگام‌سازی', 'Waiting to sync')
-            : tr(c, 'مرکز همگام‌سازی', 'Sync center'),
-          sync.conflicts > 0 || sync.quarantinedChanges > 0 ? Icons.sync_problem : Icons.sync_rounded,
-          () => c.push('/sync')),
-        actionItem(sync.lastBackupAt == null
-            ? tr(c, 'ساخت اولین پشتیبان', 'Create first backup')
-            : tr(c, 'نسخهٔ پشتیبان', 'Backup'), Icons.backup_outlined, () => c.push('/backup')),
+        actionItem(
+          sync.conflicts > 0 || sync.quarantinedChanges > 0
+              ? tr(c, 'نیاز به بررسی', 'Review sync')
+              : sync.pendingChanges > 0
+              ? tr(c, 'در انتظار همگام‌سازی', 'Waiting to sync')
+              : tr(c, 'مرکز همگام‌سازی', 'Sync center'),
+          sync.conflicts > 0 || sync.quarantinedChanges > 0
+              ? Icons.sync_problem
+              : Icons.sync_rounded,
+          () => c.push('/sync'),
+        ),
+        actionItem(
+          sync.lastBackupAt == null
+              ? tr(c, 'ساخت اولین پشتیبان', 'Create first backup')
+              : tr(c, 'نسخهٔ پشتیبان', 'Backup'),
+          Icons.backup_outlined,
+          () => c.push('/backup'),
+        ),
       ], columns: 4),
       if (sync.lastBackupAt case final DateTime stamp)
-        Padding(padding: const EdgeInsets.only(top: 8), child: Text(
-          '${tr(c, 'آخرین پشتیبان', 'Last backup')} · ${primaryDateLabel(stamp.toLocal(), locale)}',
-          style: Theme.of(c).textTheme.bodySmall)),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            '${tr(c, 'آخرین پشتیبان', 'Last backup')} · ${primaryDateLabel(stamp.toLocal(), locale)}',
+            style: Theme.of(c).textTheme.bodySmall,
+          ),
+        ),
     ];
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          l10n.appName,
+          name.isEmpty
+              ? l10n.appName
+              : tr(c, 'مدیریت زندگی $name', '$name’s Life'),
           maxLines: 2,
           style: Theme.of(c).textTheme.titleMedium,
         ),
@@ -561,7 +626,12 @@ class _Metric extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value, style: Theme.of(c).textTheme.titleLarge?.copyWith(color: Theme.of(c).colorScheme.primary)),
+        Text(
+          value,
+          style: Theme.of(c).textTheme.titleLarge?.copyWith(
+            color: Theme.of(c).colorScheme.primary,
+          ),
+        ),
         const SizedBox(width: 10),
         Flexible(child: Text(label)),
       ],
@@ -569,9 +639,12 @@ class _Metric extends StatelessWidget {
   );
 }
 
-
 class _DayStrip extends StatelessWidget {
-  const _DayStrip({required this.now, required this.offset, required this.onChanged});
+  const _DayStrip({
+    required this.now,
+    required this.offset,
+    required this.onChanged,
+  });
   final DateTime now;
   final int offset;
   final ValueChanged<int> onChanged;
@@ -583,45 +656,95 @@ class _DayStrip extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final cal = fa ? CalendarSystem.solar : CalendarSystem.gregorian;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return LayoutBuilder(builder: (c, box) {
-      final count = ((box.maxWidth + 8) / (94 * scale)).floor().clamp(1, 7);
-      final width = (box.maxWidth + 8) / count - 8;
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (var i = 0; i < 7; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Builder(builder: (c) {
-              final day = DateTime(now.year, now.month, now.day + i);
-              final d = cal.parts(day);
-              final date = localizeDigits('${d.day} ${cal.monthName(d.month, fa)}', locale);
-              final active = i == offset;
-              final label = i == 0 ? AppLocalizations.of(c).today :
-                  (fa ? const ['دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه','یکشنبه']
-                      : const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])[day.weekday - 1];
-              return SizedBox(width: width, height: 66 * scale.clamp(1.0, 2.0).toDouble(),
-                child: Semantics(selected: active, child: FilledButton(
-                  key: ValueKey('home-day-$i'),
-                  onPressed: () => onChanged(i),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: active ? scheme.primary : scheme.surfaceContainer,
-                    foregroundColor: active ? scheme.onPrimary : scheme.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 2),
-                      Text(date, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-                    ],
-                  )),
-                )),
-              );
-            }),
-          ],
-        ]),
-      );
-    });
+    return LayoutBuilder(
+      builder: (c, box) {
+        final count = ((box.maxWidth + 8) / (94 * scale)).floor().clamp(1, 7);
+        final width = (box.maxWidth + 8) / count - 8;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < 7; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Builder(
+                  builder: (c) {
+                    final day = DateTime(now.year, now.month, now.day + i);
+                    final d = cal.parts(day);
+                    final date = localizeDigits(
+                      '${d.day} ${cal.monthName(d.month, fa)}',
+                      locale,
+                    );
+                    final active = i == offset;
+                    final label = i == 0
+                        ? AppLocalizations.of(c).today
+                        : (fa
+                              ? const [
+                                  'دوشنبه',
+                                  'سه‌شنبه',
+                                  'چهارشنبه',
+                                  'پنجشنبه',
+                                  'جمعه',
+                                  'شنبه',
+                                  'یکشنبه',
+                                ]
+                              : const [
+                                  'Mon',
+                                  'Tue',
+                                  'Wed',
+                                  'Thu',
+                                  'Fri',
+                                  'Sat',
+                                  'Sun',
+                                ])[day.weekday - 1];
+                    return SizedBox(
+                      width: width,
+                      height: 66 * scale.clamp(1.0, 2.0).toDouble(),
+                      child: Semantics(
+                        selected: active,
+                        child: FilledButton(
+                          key: ValueKey('home-day-$i'),
+                          onPressed: () => onChanged(i),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: active
+                                ? scheme.primary
+                                : scheme.surfaceContainer,
+                            foregroundColor: active
+                                ? scheme.onPrimary
+                                : scheme.onSurface,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  label,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  date,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
   }
 }

@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../auth/presentation/auth_controller.dart';
 
-final _displayProfileProvider = StreamProvider<Map<String, dynamic>>(
+final displayProfileProvider = StreamProvider<Map<String, dynamic>>(
   (ref) =>
       (appDatabase.select(appDatabase.entityDocuments)
             ..where((row) => row.entityType.equals('user_preferences'))
@@ -29,7 +29,7 @@ class ProfileScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final auth = ref.watch(authProvider);
     final user = auth.user;
-    final display = ref.watch(_displayProfileProvider).valueOrNull ?? {};
+    final display = ref.watch(displayProfileProvider).valueOrNull ?? {};
     final displayName = (display['name'] as String? ?? '').trim();
     final avatar = display['avatar'] as String?;
     return Scaffold(

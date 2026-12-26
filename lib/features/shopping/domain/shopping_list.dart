@@ -5,6 +5,7 @@ class ShoppingItemData {
     required this.id,
     required this.title,
     this.quantity,
+    this.price,
     this.unit,
     this.checked = false,
   });
@@ -14,13 +15,14 @@ class ShoppingItemData {
         id: json['id']! as String,
         title: json['title']! as String,
         quantity: (json['quantity'] as num?)?.toDouble(),
+        price: (json['price'] as num?)?.toDouble(),
         unit: json['unit'] as String?,
         checked: json['checked'] as bool? ?? false,
       );
 
   final String id;
   final String title;
-  final double? quantity;
+  final double? quantity, price;
   final String? unit;
   final bool checked;
 
@@ -29,6 +31,7 @@ class ShoppingItemData {
     'title': title,
     'quantity': quantity,
     'unit': unit,
+    if (price != null) 'price': price,
     'checked': checked,
   };
 
@@ -36,6 +39,7 @@ class ShoppingItemData {
     id: id,
     title: title,
     quantity: quantity,
+    price: price,
     unit: unit,
     checked: checked ?? this.checked,
   );

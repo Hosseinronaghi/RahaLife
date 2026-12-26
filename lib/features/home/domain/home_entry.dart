@@ -1,4 +1,5 @@
 import '../../../core/native/core.dart';
+import '../../calendar/domain/calendar_system.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../../core/notifications/reminder_models.dart';
@@ -203,7 +204,11 @@ class HomeEntry {
     }
     final packed = evaluate(2, dueMask, doneMask);
     if (packed != null) {
-      return (days: packed & 63, streak: (packed >> 6) & 63, scheduled: packed >> 12);
+      return (
+        days: packed & 63,
+        streak: (packed >> 6) & 63,
+        scheduled: packed >> 12,
+      );
     }
     return (days: days, streak: streak, scheduled: scheduled);
   }
@@ -226,13 +231,23 @@ class HomeEntry {
       return date.weekday == dateTime.weekday;
     }
     if (repeat == ReminderRepeat.monthly || repeat == ReminderRepeat.yearly) {
+      if (calendar == 'lunar') {
+        final a = CalendarSystem.lunar.parts(dateTime),
+            b = CalendarSystem.lunar.parts(date);
+        return monthDay(a.day, CalendarSystem.lunar.length(b.year, b.month)) ==
+                b.day &&
+            (repeat == ReminderRepeat.monthly || a.month == b.month);
+      }
       if (calendar == 'jalali') {
         final a = Jalali.fromDateTime(dateTime), b = Jalali.fromDateTime(date);
         final day = monthDay(a.day, Jalali(b.year, b.month, 1).monthLength);
         return day == b.day &&
             (repeat == ReminderRepeat.monthly || a.month == b.month);
       }
-      final day = monthDay(dateTime.day, DateTime(date.year, date.month + 1, 0).day);
+      final day = monthDay(
+        dateTime.day,
+        DateTime(date.year, date.month + 1, 0).day,
+      );
       return day == date.day &&
           (repeat == ReminderRepeat.monthly || dateTime.month == date.month);
     }
