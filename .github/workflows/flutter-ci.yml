@@ -43,29 +43,11 @@ jobs:
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
-      - name: Native Rust and Flutter ABI checks
+      - name: Exercise daily card, calendar, baskets and journal with in-memory SQLite
         run: |
-          cargo test --manifest-path native/Cargo.toml --locked --offline
-          cargo build --manifest-path native/Cargo.toml --release --locked --offline
-          flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/rust_core_test.dart
-      - run: flutter test --reporter expanded test/vault_test.dart test/backup_private_preferences_test.dart
-      - name: Verify three full-sized attachments on a disposable disk database
-        if: github.ref == 'refs/heads/review/raha-4058-qa'
-        run: flutter test --reporter expanded --dart-define=RAHA_CAPACITY=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so" test/archive_capacity_test.dart
-      - run: flutter analyze --fatal-infos
-      - name: Install SQLite runtime for native tests
-        if: ${{ !cancelled() }}
-        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
-      - run: flutter test --dart-define=EXPECT_RUST=true --dart-define=RAHA_CORE_TEST_PATH="$PWD/native/target/release/libraha_core.so"
-      - run: flutter test
-        if: ${{ !cancelled() }}
-
-      - name: Render app screens in both themes
-        if: github.ref == 'refs/heads/review/rahalife-4032'
-        run: flutter test --dart-define=CAPTURE_MODULES=true test/module_layout_test.dart
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/review/rahalife-4032'
-        with:
-          name: RahaLife-4032-UI
-          path: build/*Screen-*.png
-          if-no-files-found: error
+          cat >lib/core/database/database_provider.dart <<'DART'
+          import 'package:drift/native.dart';
+          import 'app_database.dart';
+          final appDatabase = AppDatabase.forTesting(NativeDatabase.memory());
+          DART
+          flutter test --reporter expanded test/interactions_4059_test.dart

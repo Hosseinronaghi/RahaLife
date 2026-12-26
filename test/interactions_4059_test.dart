@@ -1,0 +1,171 @@
+import 'dart:io';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:raha_life/features/cycle/presentation/day_journal.dart';
+import 'package:raha_life/features/daily/daily_card.dart';
+import 'package:raha_life/features/daily/observances.dart';
+import 'package:raha_life/features/shopping/presentation/catalog.dart';
+import 'package:raha_life/features/shopping/domain/shopping_list.dart';
+
+Future<void> mount(WidgetTester t, Widget body) async {
+  t.view.physicalSize = const Size(360, 820);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.resetPhysicalSize);
+  addTearDown(t.view.resetDevicePixelRatio);
+  await t.runAsync(() async {
+    await rootBundle.loadString('assets/daily/poems.json');
+    for (final font in ['Vazirmatn', 'Marhey', 'Nastaliq']) {
+      final loader = FontLoader(font)
+        ..addFont(rootBundle.load('assets/fonts/$font.ttf'));
+      await loader.load();
+    }
+  });
+  t.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (
+    message,
+  ) async {
+    final path = utf8.decode(
+      message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
+    );
+    if (!path.startsWith('assets/daily/')) return null;
+    return ByteData.sublistView(File(path).readAsBytesSync());
+  });
+  SharedPreferences.setMockInitialValues({
+    'sync.device.v1': 'interaction-check',
+  });
+  await t.pumpWidget(
+    MaterialApp(
+      locale: const Locale('fa'),
+      supportedLocales: const [Locale('fa')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: ThemeData(fontFamily: 'Vazirmatn'),
+      home: Scaffold(
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: body,
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+}
+
+Future<void> tap(WidgetTester t, Finder f) async {
+  await t.ensureVisible(f);
+  await t.pumpAndSettle();
+  await t.tap(f);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('four daily readings, saved favorite, persistent limit', (
+    t,
+  ) async {
+    final card = DailyCard(today: DateTime(2026, 12, 26));
+    await mount(t, card);
+    expect(find.text('سخن روز'), findsOneWidget);
+    await tap(t, find.byTooltip('علاقه‌مندی'));
+    expect(
+      (await SharedPreferences.getInstance()).getStringList('words.favs'),
+      hasLength(1),
+    );
+    for (int i = 0; i < 3; i++) {
+      await tap(t, find.byIcon(Icons.refresh));
+    }
+    expect(
+      t
+          .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.refresh))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      (await SharedPreferences.getInstance()).getInt('saying.2026-12-26'),
+      3,
+    );
+  });
+  testWidgets('Persian catalog bilingual search and basket duplicate guard', (
+    t,
+  ) async {
+    const list = ShoppingListData(
+      id: 'id',
+      title: 'title',
+      items: [ShoppingItemData(id: 'bread', title: 'Sangak')],
+    );
+    List<Grocery>? result;
+    await mount(
+      t,
+      Builder(
+        builder: (c) => TextButton(
+          onPressed: () async {
+            result = await catalog(c, [list], list);
+          },
+          child: const Text('خرید'),
+        ),
+      ),
+    );
+    await tap(t, find.text('خرید'));
+    await t.enterText(find.byType(TextField), 'Milk');
+    await t.pumpAndSettle();
+    expect(find.text('شیر'), findsOneWidget);
+    await tap(t, find.byTooltip('سبدهای آماده'));
+    await tap(t, find.text('روزانه'));
+    await tap(t, find.byType(FilledButton));
+    expect(result, hasLength(3));
+    expect(result!.any((g) => g.alt == 'Sangak'), false);
+  });
+  testWidgets('Iranian and global events plus converter', (t) async {
+    final d = DateTime(2026, 3, 21);
+    await mount(
+      t,
+      Column(
+        children: [
+          Observances(d),
+          Builder(
+            builder: (c) => TextButton(
+              onPressed: () => convertDate(c, d),
+              child: const Text('تبدیل'),
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(find.textContaining('نوروز'), findsOneWidget);
+    expect(find.text('روز جهانی شعر'), findsOneWidget);
+    await tap(t, find.text('تبدیل'));
+    expect(find.text('۱ فروردین ۱۴۰۵'), findsOneWidget);
+    expect(find.text('۲۱ مارس ۲۰۲۶'), findsOneWidget);
+    expect(find.byIcon(Icons.copy), findsNWidgets(3));
+  });
+  testWidgets('ten same-size daily controls and record, reopen, clear flow', (
+    t,
+  ) async {
+    Widget journal() => DayJournal(logs: const [], add: () {}, private: false);
+    await mount(t, journal());
+    final sizes = <Size>{};
+    for (final f in fields) {
+      final b = find.ancestor(
+        of: find.text(f.$2),
+        matching: find.byType(FilledButton),
+      );
+      expect(b, findsOneWidget);
+      sizes.add(t.getSize(b));
+    }
+    expect(sizes, hasLength(1));
+    await tap(t, find.text('شدت خونریزی'));
+    await tap(t, find.text('متوسط'));
+    await tap(t, find.text('ذخیره'));
+    expect(find.text('متوسط'), findsOneWidget);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
+    await mount(t, journal());
+    expect(find.text('متوسط'), findsOneWidget);
+    await tap(t, find.text('شدت خونریزی'));
+    await tap(t, find.text('پاک کردن'));
+    expect(find.text('متوسط'), findsNothing);
+  });
+}
