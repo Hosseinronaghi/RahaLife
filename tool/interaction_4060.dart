@@ -1,3 +1,4 @@
+import 'package:raha_life/features/people/presentation/month_day.dart';
 import 'package:raha_life/features/cycle/presentation/cycle_report.dart';
 import 'package:raha_life/app/theme.dart';
 import 'package:raha_life/core/settings/app_settings.dart';
@@ -214,5 +215,93 @@ void main() {
     await tap(t, find.text('شدت خونریزی'));
     await tap(t, find.text('پاک کردن'));
     expect(find.text('متوسط'), findsNothing);
+  });
+  testWidgets('pain areas and selected tracking mode survive navigation', (
+    t,
+  ) async {
+    Widget journal() =>
+        DayJournal(logs: const [], add: () {}, private: false, mode: 1);
+    await mount(t, journal());
+    expect(find.textContaining('متوقف است'), findsOneWidget);
+    await tap(t, find.text('وضعیت امروز · بارداری'));
+    await tap(t, find.text('تهوع'));
+    await tap(t, find.text('ذخیره'));
+    expect(find.text('تهوع'), findsOneWidget);
+    await tap(t, find.text('شدت درد'));
+    await tap(t, find.byType(Slider));
+    await tap(t, find.byType(FilterChip).first);
+    await capture(t, 'map');
+    await tap(t, find.text('ذخیره'));
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
+    await mount(t, journal());
+    expect(find.text('تهوع'), findsOneWidget);
+    await tap(t, find.text('شدت درد'));
+    expect(
+      t.widget<FilterChip>(find.byType(FilterChip).first).selected,
+      isTrue,
+    );
+    await tap(t, find.text('پاک کردن'));
+    expect(find.text('تهوع'), findsOneWidget);
+  });
+  testWidgets('reading search by author', (t) async {
+    await mount(t, DailyCard(today: DateTime(2026, 12, 28)));
+    await tap(t, find.byType(PopupMenuButton<int>));
+    await tap(t, find.text('جست‌وجو در گنجینه'));
+    await tap(t, find.text('سخن'));
+    await t.enterText(find.byType(TextField), 'سعدی');
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.copy_outlined), findsWidgets);
+    await capture(t, 'search');
+  });
+  testWidgets('catalog edits unit and icon before adding', (t) async {
+    const list = ShoppingListData(id: 'x', title: 'title', items: []);
+    await mount(
+      t,
+      Builder(
+        builder: (c) => TextButton(
+          onPressed: () => catalog(c, [list], list),
+          child: const Text('خرید'),
+        ),
+      ),
+    );
+    await tap(t, find.text('خرید'));
+    await t.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Milk');
+    await t.pumpAndSettle();
+    await tap(t, find.byTooltip('ویرایش کالا').first);
+    await t.enterText(find.byType(TextFormField).last, 'پاکت');
+    await tap(
+      t,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byIcon(Icons.eco),
+      ),
+    );
+    await tap(t, find.text('ذخیره'));
+    expect(find.text('پاکت'), findsWidgets);
+    expect(find.byIcon(Icons.eco), findsWidgets);
+  });
+  testWidgets('Persian date picker without year preserves leap day', (t) async {
+    DateTime? picked;
+    final leap = DateTime(2021, 3, 20);
+    await mount(
+      t,
+      Builder(
+        builder: (c) => TextButton(
+          onPressed: () async {
+            picked = await pickMonthDay(c, 'jalali', leap);
+          },
+          child: const Text('تولد'),
+        ),
+      ),
+    );
+    await tap(t, find.text('تولد'));
+    await tap(t, find.text('انتخاب'));
+    expect(picked, leap);
+    expect(monthDayLabel(picked!, 'jalali', const Locale('fa')), '۳۰ اسفند');
   });
 }
