@@ -1,3 +1,4 @@
+import '../../people/presentation/month_day.dart';
 import '../../home/domain/birthday_occurrence.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -155,10 +156,16 @@ class ModuleEntriesScreen extends ConsumerWidget {
                                 fa ? '$left روز مانده' : 'In $left days',
                                 Localizations.localeOf(context),
                               ),
-                            compactDualDate(
-                              entry.dateTime,
-                              Localizations.localeOf(context),
-                            ),
+                            entry.subtype == 'yearless'
+                                ? monthDayLabel(
+                                    entry.dateTime,
+                                    entry.calendar,
+                                    Localizations.localeOf(context),
+                                  )
+                                : compactDualDate(
+                                    entry.dateTime,
+                                    Localizations.localeOf(context),
+                                  ),
                           ].join(' • '),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),

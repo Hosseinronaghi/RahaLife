@@ -33,6 +33,8 @@ Future<void> mount(WidgetTester t, Widget body) async {
       await loader.load();
     }
   });
+  // Copied to test/interactions_test.dart on an isolated test runner.
+  // ignore: invalid_use_of_visible_for_testing_member
   SharedPreferences.setMockInitialValues({
     'sync.device.v1': 'interaction-check',
   });

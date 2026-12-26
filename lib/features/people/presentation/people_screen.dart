@@ -13,6 +13,8 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../domain/person.dart';
 
 import 'people_controller.dart';
+import 'contacts.dart';
+import 'month_day.dart';
 
 String birthdaySummary(Person person, Locale locale, DateTime today) {
   final d = person.birthDate!;
@@ -36,7 +38,11 @@ String birthdaySummary(Person person, Locale locale, DateTime today) {
   );
   final fa = locale.languageCode == 'fa';
   return localizeDigits(
-    '${fa ? '$age سال' : 'Age $age'}${left == null
+    '${person.yearless
+        ? ''
+        : fa
+        ? '$age سال'
+        : 'Age $age'}${left == null
         ? ''
         : fa
         ? ' · $left روز تا تولد'
@@ -54,7 +60,16 @@ class PeopleScreen extends ConsumerWidget {
     final people = ref.watch(peopleProvider);
     final entries = ref.watch(effectiveHomeEntriesProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.people)),
+      appBar: AppBar(
+        title: Text(l10n.people),
+        actions: [
+          IconButton(
+            tooltip: 'vCard (.vcf)',
+            icon: const Icon(Icons.contact_page_outlined),
+            onPressed: () => importCards(context, ref),
+          ),
+        ],
+      ),
       body: people.isEmpty
           ? _EmptyPeople(onAdd: () => showPersonForm(context, ref))
           : ListView.separated(
@@ -82,6 +97,7 @@ class PeopleScreen extends ConsumerWidget {
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) {
+                        if (value == 'gift') gifts(context, person);
                         if (value == 'edit') {
                           showPersonForm(context, ref, person: person);
                         }
@@ -90,6 +106,14 @@ class PeopleScreen extends ConsumerWidget {
                         }
                       },
                       itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'gift',
+                          child: Text(
+                            Localizations.localeOf(context).languageCode == 'fa'
+                                ? 'هدیه‌ها'
+                                : 'Gifts',
+                          ),
+                        ),
                         PopupMenuItem(value: 'edit', child: Text(l10n.edit)),
                         PopupMenuItem(
                           value: 'delete',
@@ -153,7 +177,7 @@ class PeopleScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                '${l10n.birthdayDate}: ${compactDualDate(person.birthDate!, Localizations.localeOf(context))}',
+                                '${l10n.birthdayDate}: ${person.yearless ? monthDayLabel(person.birthDate!, person.birthCalendar, Localizations.localeOf(context)) : compactDualDate(person.birthDate!, Localizations.localeOf(context))}',
                               ),
                             ],
                             if (person.notes?.isNotEmpty ?? false) ...[
@@ -218,6 +242,7 @@ Future<void> showPersonForm(
   final email = TextEditingController(text: person?.email ?? '');
   final notes = TextEditingController(text: person?.notes ?? '');
   DateTime? birthDate = person?.birthDate;
+  bool yearless = person?.yearless ?? false;
   final fa = Localizations.localeOf(context).languageCode == 'fa';
   String birthCalendar = person?.birthCalendar ?? (fa ? 'jalali' : 'gregorian');
   const relationships = [
@@ -321,24 +346,43 @@ Future<void> showPersonForm(
                 const SizedBox(height: 20),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final selected = await showCalendarDatePicker(
-                      context,
-                      calendar: birthCalendar,
-                      firstDate: DateTime(1920),
-                      lastDate: DateTime.now(),
-                      initialDate: birthDate ?? DateTime(1990),
-                    );
+                    final selected = yearless
+                        ? await pickMonthDay(context, birthCalendar, birthDate)
+                        : await showCalendarDatePicker(
+                            context,
+                            calendar: birthCalendar,
+                            firstDate: DateTime(1920),
+                            lastDate: DateTime.now(),
+                            initialDate: birthDate ?? DateTime(1990),
+                          );
                     if (selected != null) setState(() => birthDate = selected);
                   },
                   icon: const Icon(Icons.cake_outlined),
                   label: Text(
                     birthDate == null
                         ? l10n.birthdayDate
+                        : yearless
+                        ? monthDayLabel(
+                            birthDate!,
+                            birthCalendar,
+                            Localizations.localeOf(context),
+                          )
                         : compactDualDate(
                             birthDate!,
                             Localizations.localeOf(context),
                           ),
                   ),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    fa ? 'سال تولد را نمی‌دانم' : 'Birth year unknown',
+                  ),
+                  value: yearless,
+                  onChanged: (v) => setState(() {
+                    yearless = v!;
+                    birthDate = null;
+                  }),
                 ),
                 if (birthDate != null)
                   TextButton(
@@ -367,7 +411,10 @@ Future<void> showPersonForm(
                       child: Text(fa ? 'میلادی' : 'Gregorian'),
                     ),
                   ],
-                  onChanged: (v) => setState(() => birthCalendar = v!),
+                  onChanged: (v) => setState(() {
+                    if (yearless && birthCalendar != v) birthDate = null;
+                    birthCalendar = v!;
+                  }),
                 ),
                 const SizedBox(height: 20),
                 TextFormField(
@@ -389,6 +436,7 @@ Future<void> showPersonForm(
                           phone: phone.text,
                           email: email.text,
                           birthDate: birthDate,
+                          yearless: yearless,
                           birthCalendar: birthCalendar,
                           notes: notes.text,
                         );

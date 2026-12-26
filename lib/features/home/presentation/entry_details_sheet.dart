@@ -1,3 +1,4 @@
+import '../../people/presentation/month_day.dart';
 import '../../files/files_screen.dart';
 import 'birthday_form.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -116,8 +117,9 @@ class _EntryDetailsSheet extends ConsumerWidget {
             _InfoRow(
               icon: Icons.schedule_rounded,
               title: l10n.dateAndTime,
-              value:
-                  '${compactDualDate(entry.dateTime, locale)} · ${localizedTime(entry.dateTime, locale)}',
+              value: entry.subtype == 'yearless'
+                  ? monthDayLabel(entry.dateTime, entry.calendar, locale)
+                  : '${compactDualDate(entry.dateTime, locale)} · ${localizedTime(entry.dateTime, locale)}',
             ),
             const SizedBox(height: 12),
             _InfoRow(

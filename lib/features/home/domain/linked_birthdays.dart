@@ -28,6 +28,7 @@ List<HomeEntry> withPeopleBirthdays(
         personId: person.id,
         relationship: person.relationship,
         calendar: person.birthCalendar,
+        subtype: person.yearless ? 'yearless' : null,
         reminder: old?.reminder ?? const ReminderPlan(),
       ),
     );

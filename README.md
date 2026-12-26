@@ -1,4 +1,6 @@
-# رها لایف | Raha Life 2.0.0+4058
+# رها لایف | Raha Life 2.2.0+4060
+
+[امکانات و محدودیت‌های ۲٫۲٫۰](docs/RELEASE_220_FA.md)
 
 این شاخه روند انتقال از [۱٫۰٫۰](https://github.com/Hosseinronaghi/RahaLife/releases/tag/v1.0.0) به هستهٔ مشترک Rust و رابط Flutter را ثبت می‌کند. شمارهٔ نسخهٔ سورس به‌تنهایی تأیید انتشار پایدار نیست. وضعیت هر ساخت را در [گزارش اجراها](https://github.com/Hosseinronaghi/RahaLife/actions) با شناسهٔ همان کامیت بررسی کنید.
 

@@ -47,7 +47,46 @@ Future<List<Grocery>?> catalog(
   final prefs = await SharedPreferences.getInstance(),
       favs = prefs.getStringList('shopping.star') ?? [];
   final hidden = prefs.getStringList('shopping.catalog.hidden') ?? [];
-  final names = all.expand((g) => [g.title, g.alt]).map(groceryKey).toSet();
+  final aliases = <Grocery, String>{};
+  final prefsKey = 'shopping.custom.${fa ? 'fa' : 'en'}';
+  final custom = prefs.getStringList(prefsKey) ?? [];
+  final original = List<Grocery>.of(all);
+  for (final n in custom) {
+    original.add((
+      title: n,
+      alt: n,
+      unit: '',
+      category: fa ? 'شخصی' : 'Custom',
+      group: 20,
+    ));
+  }
+  final art = <Grocery, int>{};
+  void apply(int i) {
+    final g = original[i];
+    final spec = prefs.getStringList('$prefsKey.${g.title}');
+    final row = spec == null || spec.length != 3
+        ? g
+        : (
+            title: spec[0],
+            alt: g.alt,
+            unit: spec[1],
+            category: g.category,
+            group: g.group,
+          );
+    if (i < all.length) {
+      all[i] = row;
+    } else {
+      all.add(row);
+    }
+    aliases[row] = g.title;
+    art[row] = (spec?.length == 3 ? int.tryParse(spec![2]) : null) ?? g.group;
+  }
+
+  for (int i = 0; i < original.length; i++) {
+    apply(i);
+  }
+  final names = all.expand((g) => [g.title, g.alt]).map(groceryKey).toSet()
+    ..addAll(aliases.values.map(groceryKey));
   final freq = <String, int>{};
   for (final list in history) {
     for (final item in list.items) {
@@ -64,6 +103,7 @@ Future<List<Grocery>?> catalog(
       }
     }
   }
+  original.addAll(all.skip(original.length));
   final icons = [
     Icons.bakery_dining,
     Icons.icecream,
@@ -87,6 +127,136 @@ Future<List<Grocery>?> catalog(
     Icons.directions_car,
     Icons.star,
   ];
+  final existing = current.items.map((e) => groceryKey(e.title)).toSet();
+  bool has(Grocery g) =>
+      existing.contains(groceryKey(g.title)) ||
+      existing.contains(groceryKey(g.alt)) ||
+      existing.contains(groceryKey(aliases[g] ?? g.title));
+  final selected = <Grocery>{};
+  Future<void> edit(BuildContext c, StateSetter set, Grocery? old) async {
+    final index = old == null ? -1 : all.indexOf(old);
+    final source = index >= 0 && index < original.length
+        ? original[index]
+        : old;
+    var name = old?.title ?? '',
+        unit = old?.unit ?? '',
+        icon = art[old] ?? old?.group ?? 20;
+    final result = await showDialog<int>(
+      context: c,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, rebuild) {
+          final key = groceryKey(name);
+          final ok =
+              key.isNotEmpty &&
+              !all.any(
+                (row) =>
+                    row != old &&
+                    [
+                      row.title,
+                      row.alt,
+                      aliases[row] ?? '',
+                    ].map(groceryKey).contains(key),
+              );
+          return AlertDialog(
+            scrollable: true,
+            title: Text(fa ? 'ویرایش بانک خرید' : 'Edit catalog'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  maxLength: 60,
+                  onChanged: (s) => rebuild(() => name = s.trim()),
+                  decoration: InputDecoration(
+                    labelText: fa ? 'نام کالا' : 'Item',
+                    errorText: key.isNotEmpty && !ok
+                        ? (fa ? 'تکراری' : 'Duplicate')
+                        : null,
+                  ),
+                ),
+                TextFormField(
+                  initialValue: unit,
+                  maxLength: 20,
+                  onChanged: (s) => unit = s.trim(),
+                  decoration: InputDecoration(labelText: fa ? 'واحد' : 'Unit'),
+                ),
+                Wrap(
+                  children: [
+                    for (int i = 0; i < icons.length; i++)
+                      IconButton(
+                        isSelected: i == icon,
+                        style: i == icon
+                            ? IconButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  ctx,
+                                ).colorScheme.secondaryContainer,
+                              )
+                            : null,
+                        onPressed: () => rebuild(() => icon = i),
+                        icon: Icon(icons[i]),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            actions: [
+              if (source != null && index < original.length)
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 0),
+                  child: Text(fa ? 'بازنشانی' : 'Reset'),
+                ),
+              FilledButton(
+                onPressed: ok ? () => Navigator.pop(ctx, 1) : null,
+                child: Text(fa ? 'ذخیره' : 'Save'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result == null || !c.mounted) return;
+    final base =
+        source ??
+        (
+          title: name,
+          alt: name,
+          unit: '',
+          category: fa ? 'شخصی' : 'Custom',
+          group: 20,
+        );
+    final id = '$prefsKey.${base.title}';
+    if (result == 0) {
+      await prefs.remove(id);
+    } else {
+      await prefs.setStringList(id, [name, unit, '$icon']);
+    }
+    if (source == null || index >= 300 && !custom.contains(base.title)) {
+      custom.add(base.title);
+      await prefs.setStringList(prefsKey, custom);
+    }
+    if (!c.mounted) return;
+    set(() {
+      var i = index;
+      if (i < 0) {
+        i = all.length;
+      }
+      if (i >= original.length) {
+        while (original.length < i) {
+          original.add(all[original.length]);
+        }
+        original.add(base);
+      }
+      apply(i);
+      if (old != null && selected.remove(old) && !has(all[i])) {
+        selected.add(all[i]);
+      }
+      if (old != null && favs.remove(old.title)) {
+        favs.add(all[i].title);
+        prefs.setStringList('shopping.star', favs);
+      }
+    });
+  }
+
   final baskets = fa
       ? ['روزانه', 'هفتگی', 'ماهانه', 'مهمانی', 'سفر']
       : ['Daily', 'Weekly', 'Monthly', 'Party', 'Travel'];
@@ -97,11 +267,6 @@ Future<List<Grocery>?> catalog(
     [30, 46, 47, 131, 135, 150, 230],
     [4, 120, 139, 145, 210, 240],
   ];
-  final existing = current.items.map((e) => groceryKey(e.title)).toSet();
-  bool has(Grocery g) =>
-      existing.contains(groceryKey(g.title)) ||
-      existing.contains(groceryKey(g.alt));
-  final selected = <Grocery>{};
   var q = '', filter = '', stars = false;
   int score(Grocery e) =>
       (freq[groceryKey(e.title)] ?? 0) + (favs.contains(e.title) ? 9999 : 0);
@@ -141,7 +306,11 @@ Future<List<Grocery>?> catalog(
                         child: TextField(
                           onChanged: (s) => set(() => q = groceryKey(s)),
                           decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search),
+                            prefixIcon: IconButton(
+                              icon: const Icon(Icons.add_circle_outline),
+                              tooltip: fa ? 'کالای شخصی' : 'Custom item',
+                              onPressed: () => edit(c, set, null),
+                            ),
                             hintText: fa ? 'جست‌وجوی کالا' : 'Find an item',
                           ),
                         ),
@@ -159,7 +328,11 @@ Future<List<Grocery>?> catalog(
                         ],
                         onSelected: (i) => set(
                           () => selected.addAll(
-                            presets[i].map((j) => all[j]).where((e) => !has(e)),
+                            presets[i]
+                                .map((j) => all[j])
+                                .where(
+                                  (e) => !has(e) && !hidden.contains(e.title),
+                                ),
                           ),
                         ),
                       ),
@@ -234,10 +407,17 @@ Future<List<Grocery>?> catalog(
                               );
                             }
                           },
-                          leading: Icon(
-                            icons[g.group],
-                            color: Colors
-                                .primaries[g.group % Colors.primaries.length],
+                          leading: IconButton(
+                            tooltip: fa ? 'ویرایش کالا' : 'Edit item',
+                            onPressed: () => edit(c, set, g),
+                            icon: Icon(
+                              icons[(art[g] ?? g.group).clamp(
+                                0,
+                                icons.length - 1,
+                              )],
+                              color: Colors
+                                  .primaries[g.group % Colors.primaries.length],
+                            ),
                           ),
                           title: Text(g.title),
                           subtitle: Text(g.unit),

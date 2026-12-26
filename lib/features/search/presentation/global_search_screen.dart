@@ -1,3 +1,4 @@
+import '../../people/presentation/month_day.dart';
 import 'package:raha_life/core/widgets/action_grid.dart';
 import 'dart:async';
 
@@ -52,6 +53,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       if (mounted) setState(() => query = normalized);
     });
   }
+
   _SearchKind filter = _SearchKind.all;
 
   @override
@@ -76,7 +78,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                 icon: homeEntryTypeIcon(entry.type),
                 title: entry.title,
                 subtitle:
-                    '${homeEntryTypeLabel(l10n, entry.type)} • ${compactDualDate(entry.dateTime, Localizations.localeOf(context))}',
+                    '${homeEntryTypeLabel(l10n, entry.type)} • ${entry.subtype == 'yearless' ? monthDayLabel(entry.dateTime, entry.calendar, Localizations.localeOf(context)) : compactDualDate(entry.dateTime, Localizations.localeOf(context))}',
                 onTap: () => showEntryDetails(context, entry),
               ),
             );
@@ -85,8 +87,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       }
       if (filter == _SearchKind.all || filter == _SearchKind.projects) {
         for (final project in ref.watch(projectsProvider)) {
-          final haystack = '${project.title} ${project.description ?? ''} ${project.checklist.map((i) => i.title).join(' ')}'
-              .normalizedForSearch;
+          final haystack =
+              '${project.title} ${project.description ?? ''} ${project.checklist.map((i) => i.title).join(' ')}'
+                  .normalizedForSearch;
           if (haystack.contains(query)) {
             results.add(
               _SearchItem(
@@ -221,7 +224,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: EqualTabs(
-              labels: [for (final kind in _SearchKind.values) _kindLabel(l10n, kind)],
+              labels: [
+                for (final kind in _SearchKind.values) _kindLabel(l10n, kind),
+              ],
               current: filter.index,
               onTap: (i) => setState(() => filter = _SearchKind.values[i]),
             ),
@@ -248,7 +253,11 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                         child: ListTile(
                           leading: CircleAvatar(child: Icon(item.icon)),
                           title: Text(item.title),
-                          subtitle: Text(item.subtitle, maxLines: 3, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                            item.subtitle,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: item.onTap,
                         ),

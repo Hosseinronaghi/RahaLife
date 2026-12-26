@@ -34,9 +34,8 @@ class PeopleNotifier extends StateNotifier<List<Person>> {
         entityType: _entityType,
         preferenceKeys: const ['people.v1'],
       );
-      state =
-          (await _repository.loadTyped(_entityType, Person.fromJson))
-            ..sort((a, b) => a.name.compareTo(b.name));
+      state = (await _repository.loadTyped(_entityType, Person.fromJson))
+        ..sort((a, b) => a.name.compareTo(b.name));
     } catch (error) {
       _loadFailed = true;
       WriteStatus.report(error);
@@ -62,6 +61,7 @@ class PeopleNotifier extends StateNotifier<List<Person>> {
     String? phone,
     String? email,
     DateTime? birthDate,
+    bool yearless = false,
     String birthCalendar = 'gregorian',
     String? notes,
   }) {
@@ -76,6 +76,7 @@ class PeopleNotifier extends StateNotifier<List<Person>> {
         phone: phone?.trim(),
         email: email?.trim(),
         birthDate: birthDate,
+        yearless: yearless && birthDate != null,
         birthCalendar: birthCalendar,
         notes: notes?.trim(),
       ),

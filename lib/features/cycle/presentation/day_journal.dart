@@ -106,12 +106,14 @@ class DayJournal extends StatefulWidget {
     super.key,
     required this.logs,
     required this.add,
+    this.logOn,
     required this.private,
     this.mode = 0,
     this.configure,
   });
   final List<CycleLog> logs;
   final VoidCallback add;
+  final ValueChanged<DateTime>? logOn;
   final bool private;
   final int mode;
   final VoidCallback? configure;
@@ -879,7 +881,9 @@ class _DayJournalState extends State<DayJournal> {
           const SizedBox(height: 8),
         ],
         FilledButton.icon(
-          onPressed: widget.add,
+          onPressed: widget.logOn == null
+              ? widget.add
+              : () => widget.logOn!(date),
           icon: const Icon(Icons.add),
           label: Text(t('ثبت دوره', 'Log period')),
         ),

@@ -6,6 +6,7 @@ class Person {
     this.phone,
     this.email,
     this.birthDate,
+    this.yearless = false,
     this.birthCalendar = 'gregorian',
     this.notes,
   });
@@ -20,6 +21,7 @@ class Person {
         ? null
         : DateTime.parse(json['birthDate']! as String),
     birthCalendar: json['birthCalendar'] as String? ?? 'gregorian',
+    yearless: json['yearless'] == true,
     notes: json['notes'] as String?,
   );
 
@@ -30,6 +32,7 @@ class Person {
   final String? email;
   final DateTime? birthDate;
   final String birthCalendar;
+  final bool yearless;
   final String? notes;
 
   Map<String, Object?> toJson() => {
@@ -40,6 +43,7 @@ class Person {
     'email': email,
     'birthDate': birthDate?.toIso8601String(),
     'birthCalendar': birthCalendar,
+    if (yearless) 'yearless': true,
     'notes': notes,
   };
 }

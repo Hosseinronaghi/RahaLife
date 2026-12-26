@@ -79,6 +79,7 @@ class CycleScreen extends ConsumerWidget {
             configure: mode == null ? null : () => chooseContext(context, mode),
             private: hideSensitive,
             add: () => showCycleForm(context, ref),
+            logOn: (day) => showCycleForm(context, ref, day: day),
           ),
           if (tracking.hasError)
             TextButton(
@@ -323,11 +324,12 @@ Future<void> showCycleForm(
   BuildContext context,
   WidgetRef ref, {
   CycleLog? log,
+  DateTime? day,
 }) async {
   final l10n = AppLocalizations.of(context);
   final tracking = ref.read(contextProvider).valueOrNull;
   final predicts = tracking?.mode == 0;
-  var start = log?.startDate ?? DateTime.now();
+  var start = log?.startDate ?? day ?? DateTime.now();
   DateTime? end = log?.endDate;
   var flow = log?.flow ?? FlowIntensity.medium;
   var pain = log?.painLevel.toDouble() ?? 0.0;

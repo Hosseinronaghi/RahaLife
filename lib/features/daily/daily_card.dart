@@ -84,7 +84,8 @@ class _Daily extends State<DailyCard> {
     final collection = isPoem && poet != null
         ? bank.where((v) => v[1] == poet).toList()
         : bank;
-    final item = collection[dailyIndex(widget.today, count, collection.length)];
+    final pool = collection.isEmpty ? bank : collection;
+    final item = pool[dailyIndex(widget.today, count, pool.length)];
     final text = '${item[0]}\n${item[1]} — ${item[2]}';
     final favs = p.getStringList('words.favs') ?? [],
         liked = favs.contains(text);
@@ -290,14 +291,14 @@ class Couplet extends StatelessWidget {
         if (width < painter.width) width = painter.width;
         painter.dispose();
       }
-      final ratio = ((box.maxWidth - 22) / (width + 1)).clamp(.01, 1.0);
+      final ratio = ((box.maxWidth - 44) / (width + 1)).clamp(.01, 1.0);
       final scale = size * ratio;
       final accessible = scale < 19 || (size > 40 && scale < size * .8);
       return Semantics(
         label: text,
         excludeSemantics: true,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
+          padding: const EdgeInsets.fromLTRB(16, 8, 24, 8),
           child: Column(
             children: [
               for (final line in lines)

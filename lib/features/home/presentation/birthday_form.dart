@@ -1,3 +1,4 @@
+import '../../people/presentation/month_day.dart';
 import '../../../core/sync/canonical_json.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -284,7 +285,7 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
               t('مشخصات فرد هم تغییر کند؟', 'Update the linked person too?'),
             ),
             content: Text(
-              '${name.text}\n${compactDualDate(date, Localizations.localeOf(c))}\n${relation.text}',
+              '${name.text}\n${selected?.yearless == true ? monthDayLabel(date, calendar, Localizations.localeOf(c)) : compactDualDate(date, Localizations.localeOf(c))}\n${relation.text}',
             ),
             actions: [
               TextButton(
@@ -417,19 +418,27 @@ class _BirthdayState extends ConsumerState<BirthdayForm> {
                   ),
                 ],
                 selected: {calendar},
-                onSelectionChanged: (v) => setState(() => calendar = v.first),
+                onSelectionChanged: selected?.yearless == true
+                    ? null
+                    : (v) => setState(() => calendar = v.first),
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.cake_outlined),
-                label: Text(compactDualDate(date, Localizations.localeOf(c))),
+                label: Text(
+                  selected?.yearless == true
+                      ? monthDayLabel(date, calendar, Localizations.localeOf(c))
+                      : compactDualDate(date, Localizations.localeOf(c)),
+                ),
                 onPressed: () async {
-                  final d = await showCalendarDatePicker(
-                    c,
-                    initialDate: date,
-                    firstDate: DateTime(1800),
-                    lastDate: DateTime.now(),
-                    calendar: calendar,
-                  );
+                  final d = selected?.yearless == true
+                      ? await pickMonthDay(c, calendar, date)
+                      : await showCalendarDatePicker(
+                          c,
+                          initialDate: date,
+                          firstDate: DateTime(1800),
+                          lastDate: DateTime.now(),
+                          calendar: calendar,
+                        );
                   if (d != null && mounted) setState(() => date = d);
                 },
               ),
