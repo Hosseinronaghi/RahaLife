@@ -1,5 +1,6 @@
 import 'dart:io';
-import 'dart:convert';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,20 +19,12 @@ Future<void> mount(WidgetTester t, Widget body) async {
   addTearDown(t.view.resetDevicePixelRatio);
   await t.runAsync(() async {
     await rootBundle.loadString('assets/daily/poems.json');
+    await rootBundle.loadString('assets/daily/grocery.txt');
     for (final font in ['Vazirmatn', 'Marhey', 'Nastaliq']) {
       final loader = FontLoader(font)
         ..addFont(rootBundle.load('assets/fonts/$font.ttf'));
       await loader.load();
     }
-  });
-  t.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (
-    message,
-  ) async {
-    final path = utf8.decode(
-      message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
-    );
-    if (!path.startsWith('assets/daily/')) return null;
-    return ByteData.sublistView(File(path).readAsBytesSync());
   });
   SharedPreferences.setMockInitialValues({
     'sync.device.v1': 'interaction-check',
@@ -42,17 +35,37 @@ Future<void> mount(WidgetTester t, Widget body) async {
       supportedLocales: const [Locale('fa')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(fontFamily: 'Vazirmatn'),
-      home: Scaffold(
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(14),
-            child: body,
+      home: RepaintBoundary(
+        key: const ValueKey('capture'),
+        child: Scaffold(
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: body,
+            ),
           ),
         ),
       ),
     ),
   );
+  await t.runAsync(() async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+  });
   await t.pumpAndSettle();
+  await t.pump(const Duration(milliseconds: 100));
+}
+
+Future<void> capture(WidgetTester t, String name) async {
+  await t.pumpAndSettle();
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('capture')),
+  );
+  await t.runAsync(() async {
+    final picture = await boundary.toImage(pixelRatio: 1.5);
+    final bytes = await picture.toByteData(format: ui.ImageByteFormat.png);
+    File('build/view-$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    picture.dispose();
+  });
 }
 
 Future<void> tap(WidgetTester t, Finder f) async {
@@ -69,6 +82,7 @@ void main() {
     final card = DailyCard(today: DateTime(2026, 12, 26));
     await mount(t, card);
     expect(find.text('سخن روز'), findsOneWidget);
+    await capture(t, 'reading');
     await tap(t, find.byTooltip('علاقه‌مندی'));
     expect(
       (await SharedPreferences.getInstance()).getStringList('words.favs'),
@@ -109,6 +123,10 @@ void main() {
       ),
     );
     await tap(t, find.text('خرید'));
+    await t.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Milk');
     await t.pumpAndSettle();
     expect(find.text('شیر'), findsOneWidget);
@@ -156,6 +174,7 @@ void main() {
       sizes.add(t.getSize(b));
     }
     expect(sizes, hasLength(1));
+    await capture(t, 'cycle');
     await tap(t, find.text('شدت خونریزی'));
     await tap(t, find.text('متوسط'));
     await tap(t, find.text('ذخیره'));
